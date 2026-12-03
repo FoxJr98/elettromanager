@@ -63,14 +63,15 @@ function render(){
 function openForm(type){
  const configs={
  clients:{title:'Nuovo cliente',fields:[['name','Nome cliente','text',true],['phone','Telefono','tel'],['address','Indirizzo','text'],['detail','Note','textarea']]},
- plants:{title:'Nuovo impianto o macchinario',fields:[['name','Nome / tipo impianto','text',true],['client','Cliente associato','text'],['detail','Marca, modello, matricola o note','textarea']]},
+ plants:{title:'Nuovo impianto elettrico',fields:[['name','Nome impianto / quadro','text',true],['kind','Tipologia (civile, industriale, quadro...)','text'],['client','Cliente associato','text'],['address','Indirizzo / ubicazione','text'],['brand','Marca','text'],['model','Modello','text'],['serial','Matricola / codice impianto','text'],['detail','Dati tecnici e note','textarea']]},
  jobs:{title:'Nuovo intervento',fields:[['name','Titolo intervento','text',true],['client','Cliente','text'],['date','Data','date'],['detail','Descrizione del lavoro e materiali','textarea']]}
  };
  const c=configs[type];document.getElementById('modalTitle').textContent=c.title;
- document.getElementById('formArea').innerHTML=`<form id="entryForm">${c.fields.map(([n,l,t,req])=>`<label>${l}${t==='textarea'?`<textarea name="${n}" placeholder="${l}"></textarea>`:`<input name="${n}" type="${t}" ${req?'required':''} placeholder="${l}">`}</label>`).join('')}<div class="form-actions"><button type="button" class="ghost" onclick="closeModal()">Annulla</button><button class="primary" type="submit">Salva</button></div></form>`;
- document.getElementById('entryForm').onsubmit=e=>{e.preventDefault();const obj=Object.fromEntries(new FormData(e.target).entries());data[type].push(obj);closeModal();save()};
+ document.getElementById('formArea').innerHTML=`<form id="entryForm">${c.fields.map(([n,l,t,req])=>`<label>${l}${t==='textarea'?`<textarea name="${n}" placeholder="${l}"></textarea>`:`<input name="${n}" type="${t}" ${req?'required':''} placeholder="${l}">`}</label>`).join('')}${type==='plants'?'<label>Foto dell’impianto o del quadro<input id="plantPhoto" type="file" accept="image/*" capture="environment"></label><small style="color:#aaa">Puoi scattare una foto o sceglierla dalla libreria. L’immagine viene compressa e salvata su questo iPhone.</small>':''}<div class="form-actions"><button type="button" class="ghost" onclick="closeModal()">Annulla</button><button class="primary" type="submit">Salva</button></div></form>`;
+ document.getElementById('entryForm').onsubmit=async e=>{e.preventDefault();const obj=Object.fromEntries(new FormData(e.target).entries());if(type==='plants'){const f=document.getElementById('plantPhoto').files[0];if(f){try{obj.photo=await compressImage(f)}catch(err){alert('Impossibile caricare la foto. Riprova.');return}}}data[type].push(obj);closeModal();try{save()}catch(err){alert('Spazio insufficiente per salvare i dati o la foto. Prova con un’immagine più piccola.')}};
  modal.classList.add('open');
 }
+function compressImage(file){return new Promise((resolve,reject)=>{const r=new FileReader();r.onerror=reject;r.onload=()=>{const im=new Image();im.onerror=reject;im.onload=()=>{const k=Math.min(1,850/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);resolve(c.toDataURL('image/jpeg',0.55))};im.src=r.result};r.readAsDataURL(file)})}
 function closeModal(){modal.classList.remove('open')}
 function removeItem(type,index){if(confirm('Vuoi eliminare questo elemento?')){data[type].splice(index,1);save()}}
 document.getElementById('close').onclick=closeModal;
