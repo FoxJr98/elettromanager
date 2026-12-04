@@ -5,29 +5,56 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#111111">
 <meta name="description" content="Gestione clienti, impianti e interventi per elettricisti e manutentori.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ElettroManager">
 <link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>ElettroManager</title>
 <style>
-:root{--bg:#101010;--panel:#1b1b1b;--panel2:#242424;--yellow:#facc15;--text:#f7f7f7;--muted:#a7a7a7;--line:#333}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-header{padding:calc(18px + env(safe-area-inset-top)) 18px 16px;background:#151515;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:3}
+:root{--bg:#101010;--panel:#1b1b1b;--panel2:#242424;--yellow:#facc15;--text:#f7f7f7;--muted:#a7a7a7;--line:#333;--green:#4ade80;--red:#f87171;--blue:#60a5fa}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}body{margin:0;background:var(--bg);color:var(--text);font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+button{font:inherit;cursor:pointer}
+header{padding:calc(18px + env(safe-area-inset-top)) 18px 16px;background:#151515;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:3;display:flex;justify-content:space-between;align-items:center}
 .brand{display:flex;align-items:center;gap:12px}.logo{width:44px;height:44px;border-radius:13px;background:var(--yellow);color:#111;display:grid;place-items:center;font-size:26px;font-weight:900}.brand h1{font-size:20px;margin:0}.brand p{margin:3px 0 0;color:var(--muted);font-size:12px}
-main{padding:18px 16px 100px;max-width:760px;margin:auto}.welcome{margin:6px 0 18px}.welcome h2{font-size:23px;margin:0 0 5px}.welcome p{color:var(--muted);margin:0;font-size:14px}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:20px}.stat{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:13px 10px}.stat strong{display:block;color:var(--yellow);font-size:24px}.stat span{font-size:12px;color:var(--muted)}
-.section-head{display:flex;justify-content:space-between;align-items:center;margin:22px 0 12px}.section-head h3{margin:0;font-size:17px}.primary{background:var(--yellow);color:#111;border:0;border-radius:12px;padding:11px 14px;font-weight:800;font-size:14px}
+.gear{background:var(--panel2);border:1px solid var(--line);color:var(--text);width:42px;height:42px;border-radius:12px;font-size:20px}
+main{padding:18px 16px 110px;max-width:760px;margin:auto}.welcome{margin:6px 0 18px}.welcome h2{font-size:23px;margin:0 0 5px}.welcome p{color:var(--muted);margin:0;font-size:14px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:20px}.stat{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:13px 10px;text-align:left;color:var(--text)}.stat strong{display:block;color:var(--yellow);font-size:24px}.stat span{font-size:12px;color:var(--muted)}
+.section-head{display:flex;justify-content:space-between;align-items:center;margin:22px 0 12px;gap:10px}.section-head h2,.section-head h3{margin:0}.section-head h3{font-size:17px}.primary{background:var(--yellow);color:#111;border:0;border-radius:12px;padding:11px 14px;font-weight:800;font-size:14px}
+.danger{background:#2a1515;border:1px solid #5b2323;color:var(--red);padding:11px 14px;border-radius:12px;font-weight:700}
 .quick{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}.quick button{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:16px;text-align:left;color:var(--text);font-size:14px;font-weight:700}.quick b{display:block;font-size:23px;margin-bottom:8px}.quick span{color:var(--muted);font-size:12px;font-weight:400}
 nav{position:fixed;bottom:0;left:0;right:0;background:#171717;border-top:1px solid var(--line);display:flex;justify-content:space-around;padding:9px 4px calc(9px + env(safe-area-inset-bottom));z-index:4}
 nav button{background:none;border:0;color:var(--muted);font-size:11px;display:grid;gap:4px;justify-items:center;min-width:55px}nav button i{font-style:normal;font-size:20px}nav button.active{color:var(--yellow)}
-.list{display:grid;gap:9px}.item{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:13px}.item strong{display:block}.item small{color:var(--muted);display:block;margin-top:4px;white-space:pre-wrap}.item .actions{display:flex;gap:8px;margin-top:10px}.ghost{background:var(--panel2);border:1px solid var(--line);color:var(--text);padding:8px 11px;border-radius:9px}
+.list{display:grid;gap:9px}.item{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:13px;display:flex;gap:12px;align-items:center;width:100%;text-align:left;color:var(--text)}
+.item .body{flex:1;min-width:0}.item strong{display:block;overflow:hidden;text-overflow:ellipsis}.item small{color:var(--muted);display:block;margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item img.thumb{width:54px;height:54px;object-fit:cover;border-radius:10px;border:1px solid var(--line);flex:none}.chev{color:var(--muted);font-size:20px}
+.badge{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;border:1px solid currentColor;margin-left:6px;vertical-align:middle}
+.b-todo{color:var(--yellow)}.b-doing{color:var(--blue)}.b-done{color:var(--green)}
+.ghost{background:var(--panel2);border:1px solid var(--line);color:var(--text);padding:10px 13px;border-radius:10px}
+a.ghost{text-decoration:none;display:inline-block;text-align:center}
 .empty{border:1px dashed #484848;border-radius:14px;padding:22px;text-align:center;color:var(--muted);font-size:14px}
+.search{width:100%;padding:12px 14px;border-radius:12px;border:1px solid #444;background:var(--panel);color:white;font:inherit;margin-bottom:12px}
+.seg{display:flex;gap:8px;margin-bottom:12px;overflow-x:auto}.seg button{background:var(--panel);border:1px solid var(--line);color:var(--muted);padding:7px 13px;border-radius:99px;font-size:13px;white-space:nowrap}.seg button.on{background:var(--yellow);color:#111;border-color:var(--yellow);font-weight:700}
 form{display:grid;gap:12px}label{font-size:13px;color:var(--muted);display:grid;gap:6px}input,textarea,select{width:100%;padding:12px;border-radius:10px;border:1px solid #444;background:#101010;color:white;font:inherit}textarea{min-height:84px;resize:vertical}.form-actions{display:flex;gap:9px}.form-actions>*{flex:1}
+.links{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}.links>*{flex:1;min-width:110px}
+.related{margin:4px 0 16px;padding:12px;background:var(--panel2);border-radius:12px;font-size:13px;color:var(--muted);display:grid;gap:6px}.related b{color:var(--text)}
+.photo-full{width:100%;max-height:260px;object-fit:cover;border-radius:12px;border:1px solid var(--line)}
 .modal{position:fixed;inset:0;background:#000b;z-index:8;display:none;align-items:flex-end;justify-content:center}.modal.open{display:flex}.sheet{background:#1b1b1b;border-radius:20px 20px 0 0;padding:20px 17px calc(30px + env(safe-area-inset-bottom));width:100%;max-width:650px;height:auto;max-height:88vh;max-height:88dvh;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y}.sheet form{padding-bottom:18px}.sheet h3{margin:0 0 16px}.topline{display:flex;justify-content:space-between;align-items:center}.close{background:none;border:0;color:white;font-size:25px}
 .note{font-size:12px;color:var(--muted);line-height:1.5;margin-top:18px}
+.warn{background:#2b2410;border:1px solid #6b5a14;color:var(--yellow);border-radius:12px;padding:12px 14px;font-size:13px;margin-bottom:16px;display:flex;justify-content:space-between;gap:10px;align-items:center}
+.warn button{flex:none}
+.b-late{color:var(--red)}.b-soon{color:var(--yellow)}
+#printArea{display:none}
+@media print{html,body{background:#fff!important}body>*:not(#printArea){display:none!important}#printArea{display:block;color:#111;font:14px/1.5 -apple-system,"Segoe UI",sans-serif}#printArea h1{font-size:22px;margin:0 0 4px}#printArea .sub{color:#555;margin:0 0 18px}#printArea h2{font-size:15px;border-bottom:1px solid #999;padding-bottom:3px;margin:18px 0 8px}#printArea table{width:100%;border-collapse:collapse}#printArea th{text-align:left;width:34%;color:#555;font-weight:600;padding:3px 8px 3px 0;vertical-align:top}#printArea td{padding:3px 0}#printArea .txt{white-space:pre-wrap}#printArea img{max-width:100%;max-height:230px;margin-top:12px;border-radius:6px}#printArea .sign{display:flex;gap:30px;margin-top:60px}#printArea .sign div{flex:1;border-top:1px solid #111;padding-top:6px;font-size:12px;color:#555}}
 @media(min-width:650px){main{padding-top:28px}.modal{align-items:center}.sheet{border-radius:20px}}
 </style>
 </head>
 <body>
-<header><div class="brand"><div class="logo">E</div><div><h1>ElettroManager</h1><p>Il tuo lavoro, sotto controllo</p></div></div></header>
+<header>
+ <div class="brand"><div class="logo">E</div><div><h1>ElettroManager</h1><p>Il tuo lavoro, sotto controllo</p></div></div>
+ <button class="gear" id="gear" aria-label="Impostazioni e backup">⚙</button>
+</header>
 <main id="app"></main>
 <nav id="nav">
 <button data-tab="home" class="active"><i>⌂</i>Home</button>
@@ -35,49 +62,312 @@ form{display:grid;gap:12px}label{font-size:13px;color:var(--muted);display:grid;
 <button data-tab="plants"><i>⚡</i>Impianti</button>
 <button data-tab="jobs"><i>🛠</i>Interventi</button>
 </nav>
-<div class="modal" id="modal"><div class="sheet"><div class="topline"><h3 id="modalTitle">Nuovo elemento</h3><button class="close" id="close">×</button></div><div id="formArea"></div></div></div>
+<div class="modal" id="modal"><div class="sheet"><div class="topline"><h3 id="modalTitle">Nuovo elemento</h3><button class="close" id="close" aria-label="Chiudi">×</button></div><div id="formArea"></div></div></div>
+<div id="printArea"></div>
 <script>
-const KEY='elettromanager_v1';
-let data=JSON.parse(localStorage.getItem(KEY)||'{"clients":[],"plants":[],"jobs":[]}');
-let tab='home';
-const app=document.getElementById('app'),modal=document.getElementById('modal');
+const KEY='elettromanager_v1', BK_KEY='elettromanager_lastbackup';
+const TYPES=['clients','plants','jobs'];
 const labels={clients:'Clienti',plants:'Impianti',jobs:'Interventi'};
-function save(){localStorage.setItem(KEY,JSON.stringify(data));render()}
-function esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+const STATUS={todo:'Da fare',doing:'In corso',done:'Completato'};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ---------- dati ---------- */
+function normalize(d){
+ d=d&&typeof d==='object'?d:{};
+ TYPES.forEach(k=>{if(!Array.isArray(d[k]))d[k]=[]});
+ d.clients.forEach(x=>{x.id=x.id||uid()});
+ [...d.plants,...d.jobs].forEach(x=>{
+  x.id=x.id||uid();
+  if(x.client&&!x.clientId){
+   const c=d.clients.find(c=>(c.name||'').trim().toLowerCase()===x.client.trim().toLowerCase());
+   if(c){x.clientId=c.id;delete x.client}
+  }
+ });
+ d.jobs.forEach(x=>{if(!x.status)x.status='done'});
+ return d;
+}
+function load(){let d=null;try{d=JSON.parse(localStorage.getItem(KEY))}catch(e){}return normalize(d)}
+let data=load(), tab='home', query='', filter='all';
+function save(){
+ try{localStorage.setItem(KEY,JSON.stringify(data));return true}
+ catch(e){alert('Spazio insufficiente per salvare i dati. Prova con una foto più piccola o esegui un backup e libera spazio.');return false}
+}
+function commit(mutator){
+ const snap=JSON.stringify(data);
+ mutator();
+ if(!save()){data=normalize(JSON.parse(snap));return false}
+ return true;
+}
+const byId=(type,id)=>data[type].find(x=>x.id===id);
+const clientName=x=>{const c=x.clientId&&byId('clients',x.clientId);return c?c.name:(x.client||'')};
+const plantName=x=>{const p=x.plantId&&byId('plants',x.plantId);return p?p.name:''};
+const fmtDate=d=>{if(!d)return'';const [y,m,g]=d.split('-');return g&&m&&y?`${g}/${m}/${y}`:d};
+const addMonths=(iso,m)=>{const d=new Date(iso+'T12:00:00'),day=d.getDate();d.setMonth(d.getMonth()+m);if(d.getDate()!==day)d.setDate(0);return d.toISOString().slice(0,10)};
+const nextCheck=p=>p.lastCheck&&+p.checkEvery?addMonths(p.lastCheck,+p.checkEvery):'';
+const daysTo=iso=>{const t=new Date();t.setHours(0,0,0,0);return Math.round((new Date(iso+'T00:00:00')-t)/864e5)};
+function dueBadge(p){const n=nextCheck(p);if(!n)return'';const d=daysTo(n);if(d<0)return '<span class="badge b-late">Verifica scaduta</span>';if(d<=30)return `<span class="badge b-soon">Verifica tra ${d} g</span>`;return''}
+
+/* ---------- render ---------- */
+const app=document.getElementById('app'),modal=document.getElementById('modal');
+function badge(s){return `<span class="badge b-${s}">${STATUS[s]||''}</span>`}
+function itemHtml(type,x){
+ let sub='';
+ if(type==='clients')sub=[x.phone,x.address].filter(Boolean).join(' · ');
+ if(type==='plants')sub=[clientName(x),x.kind,nextCheck(x)?'Prossima verifica '+fmtDate(nextCheck(x)):'',x.address].filter(Boolean).join(' · ');
+ if(type==='jobs')sub=[fmtDate(x.date),clientName(x),plantName(x)].filter(Boolean).join(' · ');
+ const thumb=type==='plants'&&x.photo?`<img class="thumb" src="${esc(x.photo)}" alt="">`:'';
+ const title=esc(x.name||'Senza titolo')+(type==='jobs'?badge(x.status):type==='plants'?dueBadge(x):'');
+ return `<button class="item" data-open="${type}:${x.id}">${thumb}<div class="body"><strong>${title}</strong><small>${esc(sub)||'&nbsp;'}</small></div><span class="chev">›</span></button>`;
+}
+function searchText(type,x){return [x.name,x.phone,x.address,x.detail,x.kind,x.brand,x.model,x.serial,clientName(x),plantName(x)].join(' ').toLowerCase()}
+function sorted(type){
+ const a=data[type].slice();
+ if(type==='jobs')a.sort((p,q)=>(q.date||'').localeCompare(p.date||''));
+ else a.sort((p,q)=>(p.name||'').localeCompare(q.name||'','it'));
+ return a;
+}
+function listHtml(){
+ let arr=sorted(tab);
+ if(tab==='jobs'&&filter!=='all')arr=arr.filter(x=>x.status===filter);
+ if(query)arr=arr.filter(x=>searchText(tab,x).includes(query));
+ if(!arr.length)return `<div class="empty">${data[tab].length?'Nessun risultato.':'Ancora nessun elemento.<br>Aggiungi il primo con il pulsante qui sopra.'}</div>`;
+ return arr.map(x=>itemHtml(tab,x)).join('');
+}
+function backupWarning(){
+ const total=data.clients.length+data.plants.length+data.jobs.length;
+ if(!total)return'';
+ const last=+localStorage.getItem(BK_KEY)||0;
+ if(Date.now()-last<30*864e5)return'';
+ return `<div class="warn"><span>${last?'Ultimo backup oltre 30 giorni fa.':'Non hai ancora fatto un backup.'} I dati sono solo su questo dispositivo.</span><button class="primary" data-act="settings">Backup</button></div>`;
+}
 function render(){
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));
  if(tab==='home'){
- app.innerHTML=`<div class="welcome"><h2>Buon lavoro! 👋</h2><p>Organizza clienti, impianti e interventi in un unico posto.</p></div>
- <div class="stats"><div class="stat"><strong>${data.clients.length}</strong><span>Clienti</span></div><div class="stat"><strong>${data.plants.length}</strong><span>Impianti</span></div><div class="stat"><strong>${data.jobs.length}</strong><span>Interventi</span></div></div>
- <div class="section-head"><h3>Accesso rapido</h3></div><div class="quick">
- <button onclick="openForm('clients')"><b>＋</b>Nuovo cliente<span>Aggiungi un contatto</span></button>
- <button onclick="openForm('plants')"><b>⚡</b>Nuovo impianto<span>Registra un macchinario</span></button>
- <button onclick="openForm('jobs')"><b>🛠</b>Nuovo intervento<span>Annota un lavoro svolto</span></button>
- <button onclick="tab='jobs';render()"><b>▤</b>Storico lavori<span>Consulta gli interventi</span></button></div>
- <p class="note">Versione iniziale di prova. I dati vengono salvati su questo dispositivo e non sono ancora sincronizzati online.</p>`;
+  const due=data.plants.filter(p=>{const n=nextCheck(p);return n&&daysTo(n)<=30}).sort((a,b)=>nextCheck(a).localeCompare(nextCheck(b)));
+  const open=data.jobs.filter(j=>j.status!=='done').sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999')).slice(0,5);
+  app.innerHTML=`${backupWarning()}<div class="welcome"><h2>Buon lavoro! 👋</h2><p>Organizza clienti, impianti e interventi in un unico posto.</p></div>
+  <div class="stats">${TYPES.map(t=>`<button class="stat" data-tab="${t}"><strong>${data[t].length}</strong><span>${labels[t]}</span></button>`).join('')}</div>
+  ${due.length?`<div class="section-head"><h3>Verifiche in scadenza</h3></div><div class="list">${due.map(x=>itemHtml('plants',x)).join('')}</div>`:''}
+  <div class="section-head"><h3>Interventi da fare</h3></div>
+  <div class="list">${open.length?open.map(x=>itemHtml('jobs',x)).join(''):'<div class="empty">Nessun intervento in sospeso.</div>'}</div>
+  <div class="section-head"><h3>Accesso rapido</h3></div><div class="quick">
+  <button data-new="clients"><b>＋</b>Nuovo cliente<span>Aggiungi un contatto</span></button>
+  <button data-new="plants"><b>⚡</b>Nuovo impianto<span>Registra un impianto</span></button>
+  <button data-new="jobs"><b>🛠</b>Nuovo intervento<span>Pianifica o annota un lavoro</span></button>
+  <button data-tab="jobs"><b>▤</b>Storico lavori<span>Consulta gli interventi</span></button></div>
+  <p class="note">I dati sono salvati su questo dispositivo. Usa ⚙ in alto per esportare un backup o ripristinarlo.</p>`;
  }else{
- const arr=data[tab];
- app.innerHTML=`<div class="section-head"><h2 style="margin:0">${labels[tab]}</h2><button class="primary" onclick="openForm('${tab}')">＋ Aggiungi</button></div><div class="list">${arr.length?arr.slice().reverse().map((x,i)=>`<div class="item"><strong>${esc(x.name||x.title||'Senza titolo')}</strong><small>${esc(x.detail||'')}${x.date?'\\n'+esc(x.date):''}</small><div class="actions"><button class="ghost" onclick="removeItem('${tab}',${arr.length-1-i})">Elimina</button></div></div>`).join(''):'<div class="empty">Ancora nessun elemento.<br>Aggiungi il primo con il pulsante qui sopra.</div>'}</div>`;
+  const seg=tab==='jobs'?`<div class="seg">${[['all','Tutti'],['todo','Da fare'],['doing','In corso'],['done','Completati']].map(([k,l])=>`<button data-filter="${k}" class="${filter===k?'on':''}">${l}</button>`).join('')}</div>`:'';
+  app.innerHTML=`<div class="section-head"><h2>${labels[tab]}</h2><button class="primary" data-new="${tab}">＋ Aggiungi</button></div>
+  <input class="search" id="q" type="search" placeholder="Cerca in ${labels[tab].toLowerCase()}…" value="${esc(query)}">${seg}<div class="list" id="list">${listHtml()}</div>`;
  }
 }
-function openForm(type){
- const configs={
- clients:{title:'Nuovo cliente',fields:[['name','Nome cliente','text',true],['phone','Telefono','tel'],['address','Indirizzo','text'],['detail','Note','textarea']]},
- plants:{title:'Nuovo impianto elettrico',fields:[['name','Nome impianto / quadro','text',true],['kind','Tipologia (civile, industriale, quadro...)','text'],['client','Cliente associato','text'],['address','Indirizzo / ubicazione','text'],['brand','Marca','text'],['model','Modello','text'],['serial','Matricola / codice impianto','text'],['detail','Dati tecnici e note','textarea']]},
- jobs:{title:'Nuovo intervento',fields:[['name','Titolo intervento','text',true],['client','Cliente','text'],['date','Data','date'],['detail','Descrizione del lavoro e materiali','textarea']]}
+function setTab(t){tab=t;query='';filter='all';render();window.scrollTo(0,0)}
+
+/* ---------- form ---------- */
+const CONFIGS={
+ clients:{title:'cliente',fields:[['name','Nome cliente','text',1],['phone','Telefono','tel'],['address','Indirizzo','text'],['detail','Note','textarea']]},
+ plants:{title:'impianto',fields:[['name','Nome impianto / quadro','text',1],['clientId','Cliente associato','client'],['kind','Tipologia (civile, industriale, quadro...)','text'],['address','Indirizzo / ubicazione','text'],['brand','Marca','text'],['model','Modello','text'],['serial','Matricola / codice impianto','text'],['lastCheck','Ultima verifica','date'],['checkEvery','Periodicità verifica','every'],['detail','Dati tecnici e note','textarea']]},
+ jobs:{title:'intervento',fields:[['name','Titolo intervento','text',1],['clientId','Cliente','client'],['plantId','Impianto','plant'],['date','Data','date'],['status','Stato','status'],['detail','Descrizione del lavoro e materiali','textarea']]}
+};
+function clientOptions(sel){return '<option value="">— nessuno —</option>'+sorted('clients').map(c=>`<option value="${c.id}"${c.id===sel?' selected':''}>${esc(c.name)}</option>`).join('')}
+function plantOptions(clientId,sel){
+ const list=sorted('plants').filter(p=>!clientId||p.clientId===clientId||p.id===sel);
+ return '<option value="">— nessuno —</option>'+list.map(p=>`<option value="${p.id}"${p.id===sel?' selected':''}>${esc(p.name)}</option>`).join('');
+}
+function fieldHtml([n,l,t,req],item){
+ const v=item[n]==null?'':item[n];
+ if(t==='textarea')return `<label>${l}<textarea name="${n}" placeholder="${l}">${esc(v)}</textarea></label>`;
+ if(t==='client')return `<label>${l}<select name="${n}" id="f_client">${clientOptions(v)}</select></label>`;
+ if(t==='plant')return `<label>${l}<select name="${n}" id="f_plant">${plantOptions(item.clientId,v)}</select></label>`;
+ if(t==='every')return `<label>${l}<select name="${n}">${[['','Nessuna'],['6','Ogni 6 mesi'],['12','Ogni anno'],['24','Ogni 2 anni'],['36','Ogni 3 anni'],['60','Ogni 5 anni']].map(([k,s])=>`<option value="${k}"${String(v)===k?' selected':''}>${s}</option>`).join('')}</select></label>`;
+ if(t==='status')return `<label>${l}<select name="${n}">${Object.entries(STATUS).map(([k,s])=>`<option value="${k}"${(v||'todo')===k?' selected':''}>${s}</option>`).join('')}</select></label>`;
+ const dv=t==='date'&&!item.id&&!v?new Date().toISOString().slice(0,10):v;
+ return `<label>${l}<input name="${n}" type="${t}" ${req?'required':''} placeholder="${l}" value="${esc(dv)}"></label>`;
+}
+function relatedHtml(type,item){
+ if(!item.id)return'';
+ let rows=[];
+ if(type==='clients'){
+  const p=data.plants.filter(x=>x.clientId===item.id),j=data.jobs.filter(x=>x.clientId===item.id);
+  rows.push(`<div><b>Impianti (${p.length})</b>${p.length?': '+p.map(x=>esc(x.name)).join(', '):''}</div>`);
+  rows.push(`<div><b>Interventi (${j.length})</b>${j.length?': '+j.slice(0,6).map(x=>esc(x.name)).join(', ')+(j.length>6?'…':''):''}</div>`);
+ }
+ if(type==='plants'){
+  const j=data.jobs.filter(x=>x.plantId===item.id).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+  const n=nextCheck(item);
+  const btnChecked=`<button type="button" class="ghost" data-act="checked:${item.id}">✔ Verifica fatta oggi</button>`;
+  const btnIcs=`<button type="button" class="ghost" data-act="ics:${item.id}">📅 Aggiungi al calendario</button>`;
+  if(n)rows.push(`<div><b>Prossima verifica:</b> ${fmtDate(n)}</div><div class="links" style="margin:6px 0 0">${btnIcs}${btnChecked}</div>`);
+  else rows.push(`<div><b>Verifiche:</b> imposta ultima verifica e periodicità per vedere la scadenza.</div><div class="links" style="margin:6px 0 0">${btnChecked}</div>`);
+  rows.push(`<div><b>Interventi su questo impianto (${j.length})</b>${j.length?': '+j.slice(0,6).map(x=>esc((fmtDate(x.date)?fmtDate(x.date)+' ':'')+x.name)).join(', '):''}</div>`);
+ }
+ return rows.length?`<div class="related">${rows.join('')}</div>`:'';
+}
+function linksHtml(type,item){
+ const l=[];
+ if(item.phone)l.push(`<a class="ghost" href="tel:${esc(item.phone.replace(/[^\d+]/g,''))}">📞 Chiama</a>`);
+ if(item.address)l.push(`<a class="ghost" target="_blank" rel="noopener" href="https://maps.google.com/?q=${encodeURIComponent(item.address)}">📍 Mappa</a>`);
+ if(type!=='clients'&&item.clientId){const c=byId('clients',item.clientId);if(c&&c.phone)l.unshift(`<a class="ghost" href="tel:${esc(c.phone.replace(/[^\d+]/g,''))}">📞 Cliente</a>`)}
+ if(type==='jobs'&&item.id)l.push(`<button type="button" class="ghost" data-act="report:${item.id}">🖨 Rapporto / PDF</button>`);
+ return l.length?`<div class="links">${l.join('')}</div>`:'';
+}
+let pendingPhoto; // undefined = invariata, null = rimossa, stringa = nuova
+function openForm(type,id){
+ const c=CONFIGS[type],item=id?{...byId(type,id)}:{};
+ pendingPhoto=undefined;
+ document.getElementById('modalTitle').textContent=(id?'Modifica ':'Nuovo ')+c.title;
+ const photoBlock=type==='plants'?`<div id="photoBox">${item.photo?`<img class="photo-full" src="${esc(item.photo)}" alt="Foto impianto"><button type="button" class="ghost" id="rmPhoto" style="margin-top:8px;width:100%">Rimuovi foto</button>`:''}</div><label>Foto dell’impianto o del quadro<input id="plantPhoto" type="file" accept="image/*" capture="environment"></label><small style="color:#aaa">Scatta una foto o scegline una dalla libreria. L’immagine viene compressa e salvata su questo dispositivo.</small>`:'';
+ document.getElementById('formArea').innerHTML=
+  linksHtml(type,item)+relatedHtml(type,item)+
+  `<form id="entryForm">${c.fields.map(f=>fieldHtml(f,item)).join('')}${photoBlock}
+  <div class="form-actions"><button type="button" class="ghost" data-act="close">Annulla</button><button class="primary" type="submit">Salva</button></div>
+  ${id?'<button type="button" class="danger" id="delBtn">Elimina</button>':''}</form>`;
+ const form=document.getElementById('entryForm');
+ const fc=document.getElementById('f_client'),fp=document.getElementById('f_plant');
+ if(fc&&fp)fc.onchange=()=>{fp.innerHTML=plantOptions(fc.value,'')};
+ if(fp&&fc)fp.onchange=()=>{const p=byId('plants',fp.value);if(p&&p.clientId&&!fc.value)fc.value=p.clientId};
+ const rm=document.getElementById('rmPhoto');
+ if(rm)rm.onclick=()=>{pendingPhoto=null;document.getElementById('photoBox').innerHTML=''};
+ const ph=document.getElementById('plantPhoto');
+ if(ph)ph.onchange=async()=>{const f=ph.files[0];if(!f)return;try{pendingPhoto=await compressImage(f);document.getElementById('photoBox').innerHTML=`<img class="photo-full" src="${pendingPhoto}" alt="Anteprima">`}catch(err){alert('Impossibile caricare la foto. Riprova.');ph.value=''}};
+ form.onsubmit=e=>{
+  e.preventDefault();
+  const obj=Object.fromEntries(new FormData(form).entries());
+  delete obj.undefined;
+  const ok=commit(()=>{
+   if(id){
+    const cur=byId(type,id);
+    if(obj.clientId!==undefined&&obj.clientId)delete cur.client; // il collegamento sostituisce il vecchio testo
+    Object.assign(cur,obj);
+    if(type==='plants'){if(pendingPhoto)cur.photo=pendingPhoto;else if(pendingPhoto===null)delete cur.photo}
+   }else{
+    obj.id=uid();
+    if(type==='plants'&&pendingPhoto)obj.photo=pendingPhoto;
+    data[type].push(obj);
+   }
+  });
+  if(ok){closeModal();render()}
  };
- const c=configs[type];document.getElementById('modalTitle').textContent=c.title;
- document.getElementById('formArea').innerHTML=`<form id="entryForm">${c.fields.map(([n,l,t,req])=>`<label>${l}${t==='textarea'?`<textarea name="${n}" placeholder="${l}"></textarea>`:`<input name="${n}" type="${t}" ${req?'required':''} placeholder="${l}">`}</label>`).join('')}${type==='plants'?'<label>Foto dell’impianto o del quadro<input id="plantPhoto" type="file" accept="image/*" capture="environment"></label><small style="color:#aaa">Puoi scattare una foto o sceglierla dalla libreria. L’immagine viene compressa e salvata su questo iPhone.</small>':''}<div class="form-actions"><button type="button" class="ghost" onclick="closeModal()">Annulla</button><button class="primary" type="submit">Salva</button></div></form>`;
- document.getElementById('entryForm').onsubmit=async e=>{e.preventDefault();const obj=Object.fromEntries(new FormData(e.target).entries());if(type==='plants'){const f=document.getElementById('plantPhoto').files[0];if(f){try{obj.photo=await compressImage(f)}catch(err){alert('Impossibile caricare la foto. Riprova.');return}}}data[type].push(obj);closeModal();try{save()}catch(err){alert('Spazio insufficiente per salvare i dati o la foto. Prova con un’immagine più piccola.')}};
+ const del=document.getElementById('delBtn');
+ if(del)del.onclick=()=>removeItem(type,id);
  modal.classList.add('open');
+}
+function removeItem(type,id){
+ if(!confirm('Vuoi eliminare questo elemento?'))return;
+ const ok=commit(()=>{
+  if(type==='clients'){
+   const c=byId('clients',id);
+   [...data.plants,...data.jobs].forEach(x=>{if(x.clientId===id){x.client=c.name;delete x.clientId}});
+  }
+  if(type==='plants')data.jobs.forEach(x=>{if(x.plantId===id)delete x.plantId});
+  data[type]=data[type].filter(x=>x.id!==id);
+ });
+ if(ok){closeModal();render()}
 }
 function compressImage(file){return new Promise((resolve,reject)=>{const r=new FileReader();r.onerror=reject;r.onload=()=>{const im=new Image();im.onerror=reject;im.onload=()=>{const k=Math.min(1,850/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);resolve(c.toDataURL('image/jpeg',0.55))};im.src=r.result};r.readAsDataURL(file)})}
 function closeModal(){modal.classList.remove('open')}
-function removeItem(type,index){if(confirm('Vuoi eliminare questo elemento?')){data[type].splice(index,1);save()}}
+
+/* ---------- backup ---------- */
+function openSettings(){
+ const last=+localStorage.getItem(BK_KEY);
+ document.getElementById('modalTitle').textContent='Backup e dati';
+ document.getElementById('formArea').innerHTML=`<div style="display:grid;gap:12px">
+ <p class="note" style="margin:0">I dati vivono solo su questo dispositivo: se cancelli i dati del browser o disinstalli l’app, si perdono. Esporta un backup ogni tanto e conservalo in iCloud, Drive o email.</p>
+ <p class="note" style="margin:0">Ultimo backup: <b>${last?new Date(last).toLocaleString('it-IT'):'mai'}</b></p>
+ <button class="primary" id="expBtn">⬇ Esporta backup</button>
+ <label>Ripristina da file di backup<input type="file" id="impFile" accept="application/json,.json"></label>
+ <button class="ghost" data-act="close">Chiudi</button></div>`;
+ document.getElementById('expBtn').onclick=exportBackup;
+ document.getElementById('impFile').onchange=importBackup;
+ modal.classList.add('open');
+}
+async function exportBackup(){
+ const name=`elettromanager-backup-${new Date().toISOString().slice(0,10)}.json`;
+ const file=new File([JSON.stringify(data)],name,{type:'application/json'});
+ try{
+  if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'Backup ElettroManager'})}
+  else{const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+  localStorage.setItem(BK_KEY,String(Date.now()));openSettings();
+ }catch(e){if(e&&e.name!=='AbortError')alert('Esportazione non riuscita.')}
+}
+function importBackup(ev){
+ const f=ev.target.files[0];if(!f)return;
+ const r=new FileReader();
+ r.onload=()=>{
+  try{
+   const d=normalize(JSON.parse(r.result));
+   if(!d.clients.length&&!d.plants.length&&!d.jobs.length&&!confirm('Il file sembra vuoto. Sostituire comunque i dati attuali?'))return;
+   if(!confirm(`Il ripristino sostituisce tutti i dati attuali con: ${d.clients.length} clienti, ${d.plants.length} impianti, ${d.jobs.length} interventi. Continuare?`))return;
+   const old=data;data=d;
+   if(!save()){data=old;return}
+   closeModal();setTab('home');
+  }catch(e){alert('File non valido.')}
+ };
+ r.readAsText(f);
+}
+
+/* ---------- verifiche, calendario, rapporto ---------- */
+async function deliverFile(file,title){
+ if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title})}
+ else{const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=file.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+}
+async function exportIcs(id){
+ const p=byId('plants',id),n=p&&nextCheck(p);
+ if(!n){alert('Imposta prima ultima verifica e periodicità.');return}
+ const t=s=>String(s).replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,').replace(/\r?\n/g,'\\n');
+ const e=new Date(n+'T12:00:00');e.setDate(e.getDate()+1);
+ const stamp=new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'');
+ const desc=[clientName(p)&&'Cliente: '+clientName(p),p.address&&'Indirizzo: '+p.address,p.serial&&'Matricola: '+p.serial].filter(Boolean).join('\n');
+ const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//ElettroManager//IT','BEGIN:VEVENT',`UID:${p.id}-${n}@elettromanager`,`DTSTAMP:${stamp}`,`DTSTART;VALUE=DATE:${n.replace(/-/g,'')}`,`DTEND;VALUE=DATE:${e.toISOString().slice(0,10).replace(/-/g,'')}`,`SUMMARY:${t('Verifica impianto: '+p.name)}`,`DESCRIPTION:${t(desc)}`,'BEGIN:VALARM','TRIGGER:-P7D','ACTION:DISPLAY','DESCRIPTION:Verifica impianto tra 7 giorni','END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n');
+ const safe=(p.name||'impianto').replace(/[^\w\-]+/g,'-').slice(0,40);
+ try{await deliverFile(new File([ics],`verifica-${safe}.ics`,{type:'text/calendar'}),'Verifica impianto')}
+ catch(err){if(err&&err.name!=='AbortError')alert('Impossibile creare il promemoria.')}
+}
+function markChecked(id){
+ if(!confirm('Segnare la verifica come eseguita oggi?'))return;
+ const today=new Date();today.setMinutes(today.getMinutes()-today.getTimezoneOffset());
+ if(commit(()=>{byId('plants',id).lastCheck=today.toISOString().slice(0,10)})){render();openForm('plants',id)}
+}
+function printReport(id){
+ const j=byId('jobs',id);if(!j)return;
+ const c=j.clientId&&byId('clients',j.clientId),p=j.plantId&&byId('plants',j.plantId);
+ const row=(l,v)=>v?`<tr><th>${l}</th><td>${esc(v)}</td></tr>`:'';
+ const cname=c?c.name:j.client;
+ document.getElementById('printArea').innerHTML=
+  `<h1>Rapporto di intervento</h1><p class="sub">${esc(j.name)} · ${esc(fmtDate(j.date)||'data non indicata')} · ${esc(STATUS[j.status]||'')}</p>`+
+  `<h2>Cliente</h2><table>${row('Nome',cname)}${row('Telefono',c&&c.phone)}${row('Indirizzo',c&&c.address)}</table>`+
+  (p?`<h2>Impianto</h2><table>${row('Nome',p.name)}${row('Tipologia',p.kind)}${row('Ubicazione',p.address)}${row('Marca / modello',[p.brand,p.model].filter(Boolean).join(' '))}${row('Matricola',p.serial)}${row('Ultima verifica',fmtDate(p.lastCheck))}${row('Prossima verifica',fmtDate(nextCheck(p)))}</table>`:'')+
+  `<h2>Lavoro svolto e materiali</h2><p class="txt">${esc(j.detail)||'—'}</p>`+
+  (p&&p.photo?`<img src="${esc(p.photo)}" alt="Foto impianto">`:'')+
+  `<div class="sign"><div>Firma del tecnico</div><div>Firma del cliente</div></div>`;
+ closeModal();
+ setTimeout(()=>window.print(),200);
+}
+window.addEventListener('afterprint',()=>{document.getElementById('printArea').innerHTML=''});
+
+/* ---------- eventi ---------- */
+document.addEventListener('click',e=>{
+ const t=e.target.closest('[data-tab],[data-new],[data-open],[data-filter],[data-act]');
+ if(!t)return;
+ if(t.dataset.tab)setTab(t.dataset.tab);
+ else if(t.dataset.new)openForm(t.dataset.new);
+ else if(t.dataset.open){const [ty,id]=t.dataset.open.split(':');openForm(ty,id)}
+ else if(t.dataset.filter){filter=t.dataset.filter;render()}
+ else if((t.dataset.act||'').startsWith('ics:'))exportIcs(t.dataset.act.slice(4));
+ else if((t.dataset.act||'').startsWith('checked:'))markChecked(t.dataset.act.slice(8));
+ else if((t.dataset.act||'').startsWith('report:'))printReport(t.dataset.act.slice(7));
+ else if(t.dataset.act==='close')closeModal();
+ else if(t.dataset.act==='settings')openSettings();
+});
+document.addEventListener('input',e=>{if(e.target.id==='q'){query=e.target.value.trim().toLowerCase();document.getElementById('list').innerHTML=listHtml()}});
 document.getElementById('close').onclick=closeModal;
+document.getElementById('gear').onclick=openSettings;
 modal.addEventListener('click',e=>{if(e.target===modal)closeModal()});
-document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;render()});
 render();
-if('serviceWorker' in navigator){window.addEventListener('load',async()=>{try{const reg=await navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'});await reg.update();}catch(e){console.log('Aggiornamento offline non disponibile',e)}})}
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
+if('serviceWorker' in navigator){window.addEventListener('load',async()=>{try{const reg=await navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'});await reg.update()}catch(e){console.log('Aggiornamento offline non disponibile',e)}})}
 </script>
-</body></html>
+</body>
+</html>
