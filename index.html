@@ -52,6 +52,17 @@ form{display:grid;gap:12px}label{font-size:13px;color:var(--muted);display:grid;
 .empty-day{font-size:12px;color:#666;padding:2px 0 4px}
 .month-box{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:13px;font-size:14px;display:grid;gap:7px}.month-box .row{display:flex;justify-content:space-between;gap:10px}.month-box .row span:first-child{color:var(--muted)}.month-box .row.tot{border-top:1px solid var(--line);padding-top:7px;font-weight:700}.month-box .row.tot span:first-child{color:var(--text)}
 @media(min-width:650px){main{padding-top:28px}.modal{align-items:center}.sheet{border-radius:20px}}
+.calc{background:var(--panel);border:1px solid var(--line);border-radius:14px;margin-bottom:10px;overflow:clip}
+.calc summary{padding:15px;font-weight:800;cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center}
+.calc summary::-webkit-details-marker{display:none}
+.calc summary::after{content:'›';color:var(--muted);font-size:22px;transform:rotate(90deg);transition:transform .15s}
+.calc[open] summary::after{transform:rotate(-90deg)}
+.calc .cbody{padding:2px 15px 15px;display:grid;gap:12px}
+.cgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.cgrid .wide{grid-column:1/-1}
+.cres{position:sticky;bottom:78px;z-index:2;box-shadow:0 -6px 14px #0008;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:7px;font-size:14px}
+.cres .row{display:flex;justify-content:space-between;gap:12px;align-items:baseline}.cres .row span:first-child{color:var(--muted)}.cres .row span:last-child{text-align:right}
+.cres .big{font-size:21px;color:var(--yellow);font-weight:800}.cres .ok{color:var(--green)}.cres .warn2{color:var(--red);font-size:13px}
+.cres small{color:var(--muted)}.cnote{font-size:12px;color:var(--muted);line-height:1.5}
 </style>
 </head>
 <body>
@@ -70,11 +81,11 @@ form{display:grid;gap:12px}label{font-size:13px;color:var(--muted);display:grid;
 </nav>
 <div class="modal" id="modal"><div class="sheet"><div class="topline"><h3 id="modalTitle">Nuovo elemento</h3><button class="close" id="close" aria-label="Chiudi">×</button></div><div id="formArea"></div></div></div>
 <script>
-const APP_VERSION='2.4';
+const APP_VERSION='2.5';
 window.addEventListener('error',e=>{if(!window.__errShown){window.__errShown=1;alert('Errore nell’app: '+e.message+' (riga '+e.lineno+')')}});
 const KEY='elettromanager_v1', BK_KEY='elettromanager_lastbackup';
 const TYPES=['clients','plants','jobs','quotes'];
-const labels={clients:'Clienti',plants:'Impianti',jobs:'Interventi',quotes:'Preventivi',prices:'Listino materiali'};
+const labels={clients:'Clienti',plants:'Impianti',jobs:'Interventi',quotes:'Preventivi',prices:'Listino materiali',calc:'Calcoli elettrici'};
 const QSTATUS={draft:'Bozza',sent:'Inviato',ok:'Accettato',no:'Rifiutato'},QCLS={draft:'draft',sent:'doing',ok:'done',no:'late'};
 const eurFmt=new Intl.NumberFormat('it-IT',{style:'currency',currency:'EUR'});
 const eur=n=>eurFmt.format(n||0);
@@ -176,9 +187,10 @@ function render(){
   <button data-tab="jobs"><b>▤</b>Storico lavori<span>Consulta gli interventi</span></button>
   <button data-new="quotes"><b>€</b>Nuovo preventivo<span>Voci, IVA e PDF</span></button>
   <button data-tab="agenda"><b>📅</b>Agenda<span>Settimana e riepilogo mese</span></button>
-  <button data-tab="prices" style="grid-column:1/-1"><b>▦</b>Listino materiali<span>Articoli e prezzi da riusare in interventi e preventivi (${data.prices.length})</span></button></div>
+  <button data-tab="prices"><b>▦</b>Listino materiali<span>Articoli e prezzi (${data.prices.length})</span></button>
+  <button data-tab="calc"><b>⚙</b>Calcoli elettrici<span>Sezione cavo, kVA, kW…</span></button></div>
   <p class="note">I dati sono salvati su questo dispositivo. Usa ⚙ in alto per esportare un backup o ripristinarlo.</p>`;
- }else if(tab==='agenda'){renderAgenda()}else{
+ }else if(tab==='agenda'){renderAgenda()}else if(tab==='calc'){renderCalc()}else{
   const segs=tab==='jobs'?[['all','Tutti'],['todo','Da fare'],['doing','In corso'],['done','Completati']]:tab==='quotes'?[['all','Tutti'],['draft','Bozze'],['sent','Inviati'],['ok','Accettati'],['no','Rifiutati']]:null;
   const seg=segs?`<div class="seg">${segs.map(([k,l])=>`<button data-filter="${k}" class="${filter===k?'on':''}">${l}</button>`).join('')}</div>`:'';
   app.innerHTML=`<div class="section-head"><h2>${labels[tab]}</h2><button class="primary" data-new="${tab}">＋ Aggiungi</button></div>
@@ -668,6 +680,174 @@ function printMonthly(){
  savePdf(d.build(),`riepilogo-${month}.pdf`,'Riepilogo mensile');
 }
 
+/* ---------- calcoli elettrici ---------- */
+const SECT=[1.5,2.5,4,6,10,16,25,35,50,70,95,120,150,185,240,300];
+const IN_STD=[6,10,16,20,25,32,40,50,63,80,100,125,160,200,250,315,400,500,630,800,1000,1250,1600];
+const RHO={cu:0.0225,al:0.036}; // Ω·mm²/m, valore prudente a temperatura di esercizio
+const XCAB=0.00008; // Ω/m, reattanza tipica dei cavi (0,08 mΩ/m)
+const N_=null;
+// portate Iz [A] a 30 °C in aria, 3 conduttori caricati (IEC 60364-5-52 / CEI-UNEL 35024/1), per sezioni di SECT
+const IZ={
+ pvc:{
+  cu:{A1:[13.5,18,24,31,42,56,73,89,108,136,164,188,216,245,286,328],A2:[13,17.5,23,29,39,52,68,83,99,125,150,172,196,223,261,298],B1:[15.5,21,28,36,50,68,89,110,134,171,207,239,262,296,346,394],B2:[15,20,27,34,46,62,80,99,118,149,179,206,225,255,297,339],C:[17.5,24,32,41,57,76,96,119,144,184,223,259,299,341,403,464]},
+  al:{A1:[N_,14,18.5,24,32,43,57,70,84,107,129,149,170,194,227,261],A2:[N_,13.5,17.5,23,31,41,53,65,78,98,118,135,155,176,207,237],B1:[N_,16.5,22,28,39,53,70,86,104,133,161,186,204,230,269,306],B2:[N_,15.5,21,27,36,48,62,77,92,116,139,160,176,199,232,265],C:[N_,18.5,25,32,44,59,73,90,110,140,170,197,227,259,305,351]}
+ },
+ epr:{
+  cu:{B1:[20,28,37,48,66,88,117,144,175,222,269,312,342,384,450,514],B2:[19.5,26,35,44,60,80,105,128,154,194,233,268,300,340,398,455],C:[22,30,40,52,71,96,119,147,179,229,278,322,371,424,500,576]}
+ }
+};
+const KT={pvc:{10:1.22,15:1.17,20:1.12,25:1.06,30:1,35:0.94,40:0.87,45:0.79,50:0.71,55:0.61,60:0.5},epr:{10:1.15,15:1.12,20:1.08,25:1.04,30:1,35:0.96,40:0.91,45:0.87,50:0.82,55:0.76,60:0.71}};
+const KG=[1,1,0.8,0.7,0.65,0.6,0.57,0.54,0.52,0.5,0.48]; // circuiti raggruppati 1..10
+const cn=v=>{const n=parseFloat(String(v).replace(',','.'));return isFinite(n)?n:NaN};
+const cf=(n,d)=>isFinite(n)?n.toLocaleString('it-IT',{maximumFractionDigits:d==null?2:d}):'—';
+const crow=(l,v,cls)=>`<div class="row"><span>${l}</span><span${cls?` class="${cls}"`:''}>${v}</span></div>`;
+const cneed=t=>`<div class="cnote">${t||'Inserisci i dati per vedere il risultato.'}</div>`;
+const sinOf=cos=>Math.sqrt(Math.max(0,1-cos*cos));
+function ibFrom(sys,V,cos,P){return sys==='tri'?P*1000/(Math.sqrt(3)*V*cos):sys==='mono'?P*1000/(V*cos):P*1000/V}
+function vdrop(sys,I,L,S,rho,cos){
+ if(sys==='dc')return 2*I*L*rho/S;
+ const k=sys==='tri'?Math.sqrt(3):2;
+ return k*I*L*(rho*cos/S+XCAB*sinOf(cos));
+}
+function sectionForVd(sys,I,L,rho,cos,vmax){
+ if(sys==='dc')return 2*I*L*rho/vmax;
+ const k=sys==='tri'?Math.sqrt(3):2,den=vmax-k*I*L*XCAB*sinOf(cos);
+ return den>0?k*I*L*rho*cos/den:Infinity;
+}
+const SYS3=[['tri','Trifase'],['mono','Monofase'],['dc','Corrente continua']];
+const SYS2=[['tri','Trifase'],['mono','Monofase']];
+const VDEF={tri:'400',mono:'230',dc:'24'};
+const POSE=[['B2','B2 · cavo multipolare in tubo (su parete o incassato)'],['B1','B1 · cavi unipolari in tubo (su parete o incassato)'],['C','C · cavo fissato direttamente a parete'],['A2','A2 · multipolare in tubo, parete isolante'],['A1','A1 · unipolari in tubo, parete isolante']];
+const TEMPS=[10,15,20,25,30,35,40,45,50,55,60].map(t=>[t,t+' °C'+(t===30?' (standard)':'')]);
+const GRPS=[...Array(10)].map((_,i)=>[i+1,i+1===1?'1 circuito (nessun raggruppamento)':(i+1)+' circuiti vicini']);
+const CALCS=[
+{id:'cavo',title:'Sezione del cavo',
+ fields:[['sys','Sistema','s','tri',SYS3],['V','Tensione (V)','n','400'],['mode','Dato noto','s','kw',[['kw','Potenza (kW)'],['a','Corrente (A)']]],['val','Valore','n',''],['cos','cos φ (non per c.c.)','n','0.9'],['L','Lunghezza (m, solo andata)','n',''],['mat','Conduttore','s','cu',[['cu','Rame'],['al','Alluminio']]],['dv','Caduta max (%)','n','4'],['iso','Isolante','s','pvc',[['pvc','PVC 70 °C (N07V-K, FROR…)'],['epr','EPR / G16 90 °C (FG16OR16…)']],1],['posa','Tipo di posa (metodo IEC)','s','B2',POSE,1],['temp','Temperatura ambiente','s','30',TEMPS],['grp','Raggruppamento','s','1',GRPS]],
+ run:v=>{
+  const sys=v.sys,V=cn(v.V),cos=sys==='dc'?1:cn(v.cos),L=cn(v.L),x=cn(v.val),dvp=cn(v.dv);
+  if(!(V>0&&x>0&&L>0&&cos>0&&cos<=1&&dvp>0))return cneed('Inserisci tensione, potenza o corrente, lunghezza e caduta massima ammessa.');
+  const Ib=v.mode==='a'?x:ibFrom(sys,V,cos,x);
+  const rho=RHO[v.mat],vmax=V*dvp/100,minS=v.mat==='al'?16:1.5;
+  const In=IN_STD.find(n=>n>=Ib)||Math.ceil(Ib);
+  const kt=KT[v.iso][v.temp],kg=KG[+v.grp]||1;
+  const tab=(IZ[v.iso]&&IZ[v.iso][v.mat]&&IZ[v.iso][v.mat][v.posa])||null;
+  const izOf=i=>tab&&tab[i]!=null?tab[i]*kt*kg:null;
+  const okV=i=>SECT[i]>=minS&&vdrop(sys,Ib,L,SECT[i],rho,cos)<=vmax;
+  const okI=i=>SECT[i]>=minS&&izOf(i)!=null&&izOf(i)>=In;
+  const first=f=>{for(let i=0;i<SECT.length;i++)if(f(i))return i;return -1};
+  const iV=first(okV),iI=tab?first(okI):-1,iS=tab?first(i=>okV(i)&&okI(i)):iV;
+  const sdv=sectionForVd(sys,Ib,L,rho,cos,vmax);
+  let h='';
+  if(iS<0)h+=`<div class="warn2">Nessuna sezione singola fino a 300 mm² soddisfa i requisiti: usa più cavi in parallelo per fase oppure aumenta la caduta ammessa.</div>`;
+  else h+=crow('Sezione consigliata',`${cf(SECT[iS])} mm²`,'big');
+  h+=crow('Corrente d’impiego Ib',`${cf(Ib)} A`);
+  h+=crow('Protezione consigliata In',`${cf(In)} A`);
+  h+=crow('Per caduta di tensione',isFinite(sdv)?`≥ ${cf(sdv)} mm²${iV>=0?' → '+cf(SECT[iV])+' mm²':''}`:'non raggiungibile');
+  if(tab){
+   h+=crow('Per portata (Iz ≥ In)',iI>=0?`${cf(SECT[iI])} mm²`:'oltre 300 mm²');
+   if(iS>=0)h+=crow('Portata corretta Iz',`${cf(izOf(iS),1)} A <small>(k ${cf(kt*kg,2)})</small>`);
+  }else h+=`<div class="cnote">Portata non calcolata per questa combinazione di cavo e posa: verifica sulla tabella del tuo cavo che Iz (corretta) sia ≥ ${cf(In)} A.</div>`;
+  if(iS>=0){const dvv=vdrop(sys,Ib,L,SECT[iS],rho,cos);h+=crow('Caduta di tensione reale',`${cf(dvv)} V · ${cf(dvv/V*100)} %`,dvv<=vmax?'ok':'warn2')}
+  if(v.mat==='al')h+=`<div class="cnote">Alluminio: sezione minima 16 mm² (CEI 64-8).</div>`;
+  return h;
+ },
+ note:'Calcolo con resistività prudente (rame 0,0225 · alluminio 0,036 Ω·mm²/m) e reattanza 0,08 mΩ/m. Portate indicative per 3 conduttori caricati, valide anche per 2 (a favore di sicurezza). Per EPR sono disponibili le pose B1, B2, C in rame. Verifica sempre su CEI-UNEL 35024/1 per un progetto.'},
+{id:'vd',title:'Caduta di tensione su un cavo',
+ fields:[['sys','Sistema','s','tri',SYS3],['V','Tensione (V)','n','400'],['I','Corrente (A)','n',''],['cos','cos φ (non per c.c.)','n','0.9'],['L','Lunghezza (m, solo andata)','n',''],['S','Sezione (mm²)','s','2.5',SECT.map(s=>[s,cf(s)+' mm²'])],['mat','Conduttore','s','cu',[['cu','Rame'],['al','Alluminio']]]],
+ run:v=>{
+  const sys=v.sys,V=cn(v.V),I=cn(v.I),L=cn(v.L),S=cn(v.S),cos=sys==='dc'?1:cn(v.cos);
+  if(!(V>0&&I>0&&L>0&&S>0&&cos>0&&cos<=1))return cneed();
+  const rho=RHO[v.mat],d=vdrop(sys,I,L,S,rho,cos),loss=(sys==='tri'?3:2)*I*I*rho*L/S/1000;
+  return crow('Caduta di tensione',`${cf(d)} V`,'big')+crow('In percentuale',`${cf(d/V*100)} %`)+crow('Tensione a fine linea',`${cf(V-d)} V`)+crow('Perdita sul cavo',`${cf(loss*1000,0)} W`);
+ },
+ note:'Per impianti utilizzatori la caduta totale consigliata dalla CEI 64-8 non supera il 4 %.'},
+{id:'ia',title:'Potenza e corrente',
+ fields:[['sys','Sistema','s','tri',SYS3],['V','Tensione (V)','n','400'],['cos','cos φ (non per c.c.)','n','0.9'],['from','Dato noto','s','kw',[['kw','Potenza attiva (kW)'],['kva','Potenza apparente (kVA)'],['a','Corrente (A)']]],['val','Valore','n','']],
+ run:v=>{
+  const sys=v.sys,V=cn(v.V),x=cn(v.val),cos=sys==='dc'?1:cn(v.cos);
+  if(!(V>0&&x>0&&cos>0&&cos<=1))return cneed();
+  const k=sys==='tri'?Math.sqrt(3):1;let P,S,I;
+  if(v.from==='kw'){P=x;S=P/cos;I=S*1000/(k*V)}
+  else if(v.from==='kva'){S=x;P=S*cos;I=S*1000/(k*V)}
+  else{I=x;S=k*V*I/1000;P=S*cos}
+  const Q=S*sinOf(cos);
+  return crow('Corrente',`${cf(I)} A`,'big')+crow('Potenza attiva P',`${cf(P)} kW`)+(sys==='dc'?'':crow('Potenza apparente S',`${cf(S)} kVA`)+crow('Potenza reattiva Q',`${cf(Q)} kvar`));
+ }},
+{id:'kva',title:'kVA ⇄ kW ⇄ kvar',
+ fields:[['from','Dato noto','s','kva',[['kva','Potenza apparente (kVA)'],['kw','Potenza attiva (kW)'],['kvar','Potenza reattiva (kvar)']]],['val','Valore','n',''],['cos','cos φ','n','0.8']],
+ run:v=>{
+  const x=cn(v.val),cos=cn(v.cos);
+  if(!(x>0&&cos>0&&cos<=1))return cneed();
+  const sin=sinOf(cos);let S,P,Q;
+  if(v.from==='kva'){S=x;P=S*cos;Q=S*sin}
+  else if(v.from==='kw'){P=x;S=P/cos;Q=S*sin}
+  else{if(sin===0)return cneed('Con cos φ = 1 la potenza reattiva è zero: indica un cos φ minore di 1.');Q=x;S=Q/sin;P=S*cos}
+  return crow('Potenza attiva P',`${cf(P)} kW`,v.from==='kva'?'big':'')+crow('Potenza apparente S',`${cf(S)} kVA`,v.from==='kw'?'big':'')+crow('Potenza reattiva Q',`${cf(Q)} kvar`,v.from==='kvar'?'big':'');
+ },
+ note:'P = S · cos φ  ·  Q = S · sen φ  ·  S² = P² + Q²'},
+{id:'mot',title:'Motore elettrico',
+ fields:[['sys','Sistema','s','tri',SYS2],['V','Tensione (V)','n','400'],['Pu','Potenza resa all’albero','n',''],['unit','Unità','s','kw',[['kw','kW'],['cv','CV'],['hp','HP']]],['eta','Rendimento η (%)','n','90'],['cos','cos φ','n','0.85']],
+ run:v=>{
+  const V=cn(v.V),Pu=cn(v.Pu),eta=cn(v.eta),cos=cn(v.cos),k=v.sys==='tri'?Math.sqrt(3):1;
+  if(!(V>0&&Pu>0&&eta>0&&eta<=100&&cos>0&&cos<=1))return cneed();
+  const kw=Pu*({kw:1,cv:0.7355,hp:0.7457}[v.unit]||1),Pa=kw/(eta/100),S=Pa/cos,I=S*1000/(k*V);
+  return crow('Corrente nominale',`${cf(I)} A`,'big')+crow('Potenza resa',`${cf(kw)} kW`)+crow('Potenza assorbita',`${cf(Pa)} kW`)+crow('Potenza apparente',`${cf(S)} kVA`);
+ },
+ note:'Rendimento e cos φ tipici: usa i dati di targa del motore. La corrente di avviamento può essere 5–8 volte quella nominale.'},
+{id:'rif',title:'Rifasamento',
+ fields:[['P','Potenza attiva (kW)','n',''],['c1','cos φ attuale','n','0.8'],['c2','cos φ desiderato','n','0.95'],['V','Tensione trifase (V)','n','400']],
+ run:v=>{
+  const P=cn(v.P),c1=cn(v.c1),c2=cn(v.c2),V=cn(v.V);
+  if(!(P>0&&c1>0&&c1<=1&&c2>0&&c2<=1&&V>0))return cneed();
+  if(c2<=c1)return cneed('Il cos φ desiderato deve essere maggiore di quello attuale.');
+  const t=c=>Math.tan(Math.acos(c)),Q=P*(t(c1)-t(c2)),w=2*Math.PI*50;
+  const I1=P*1000/(Math.sqrt(3)*V*c1),I2=P*1000/(Math.sqrt(3)*V*c2);
+  return crow('Batteria di rifasamento',`${cf(Q)} kvar`,'big')+crow('Capacità per fase (triangolo)',`${cf(Q*1000/(3*w*V*V)*1e6,1)} µF`)+crow('Capacità per fase (stella)',`${cf(Q*1000/(w*V*V)*1e6,1)} µF`)+crow('Corrente prima → dopo',`${cf(I1)} → ${cf(I2)} A`);
+ },
+ note:'Qc = P · (tan φ₁ − tan φ₂), a 50 Hz. Scegli la taglia commerciale immediatamente superiore.'},
+{id:'ohm',title:'Legge di Ohm e potenza (c.c. / resistivo)',
+ fields:[['V','Tensione V (volt)','n',''],['I','Corrente I (ampere)','n',''],['R','Resistenza R (ohm)','n',''],['P','Potenza P (watt)','n','']],
+ run:v=>{
+  let V=cn(v.V),I=cn(v.I),R=cn(v.R),P=cn(v.P);const k=x=>x>0;
+  if(k(V)&&k(I)){R=V/I;P=V*I}
+  else if(k(V)&&k(R)){I=V/R;P=V*I}
+  else if(k(V)&&k(P)){I=P/V;R=V/I}
+  else if(k(I)&&k(R)){V=I*R;P=V*I}
+  else if(k(I)&&k(P)){V=P/I;R=V/I}
+  else if(k(R)&&k(P)){I=Math.sqrt(P/R);V=I*R}
+  else return cneed('Inserisci almeno due valori.');
+  return crow('Tensione',`${cf(V)} V`)+crow('Corrente',`${cf(I)} A`)+crow('Resistenza',`${cf(R)} Ω`)+crow('Potenza',`${cf(P)} W`);
+ }},
+{id:'conv',title:'Conversione potenze',
+ fields:[['val','Valore','n',''],['unit','Unità','s','kw',[['kw','kW'],['w','W'],['cv','CV'],['hp','HP']]]],
+ run:v=>{
+  const x=cn(v.val);if(!(x>0))return cneed();
+  const kw=x*({kw:1,w:0.001,cv:0.7355,hp:0.7457}[v.unit]||1);
+  return crow('kW',cf(kw,3))+crow('W',cf(kw*1000,0))+crow('CV',cf(kw/0.7355,2))+crow('HP',cf(kw/0.7457,2));
+ },
+ note:'1 CV = 735,5 W  ·  1 HP = 745,7 W'}
+];
+function calcFieldHtml([k,l,t,d,o,w]){
+ const wc=w?' class="wide"':'';
+ if(t==='s')return `<label${wc}>${l}<select data-k="${k}">${o.map(([a,b])=>`<option value="${a}"${String(a)===String(d)?' selected':''}>${b}</option>`).join('')}</select></label>`;
+ return `<label${wc}>${l}<input data-k="${k}" type="text" inputmode="decimal" autocomplete="off" value="${esc(d)}"></label>`;
+}
+function renderCalc(){
+ app.innerHTML=`<div class="section-head"><h2>Calcoli elettrici</h2></div><p class="note" style="margin:0 0 14px">Calcoli rapidi di cantiere. Per progetti e dichiarazioni di conformità verifica sempre con le norme (CEI 64-8, CEI-UNEL 35024/1).</p>`+
+ CALCS.map((c,i)=>`<details class="calc" data-calc="${c.id}"${i===0?' open':''}><summary>${c.title}</summary><div class="cbody"><div class="cgrid">${c.fields.map(calcFieldHtml).join('')}</div><div class="cres" data-res></div>${c.note?`<div class="cnote">${c.note}</div>`:''}</div></details>`).join('');
+ document.querySelectorAll('.calc').forEach(runCalc);
+}
+function runCalc(box){
+ const c=CALCS.find(x=>x.id===box.dataset.calc),v={};
+ box.querySelectorAll('[data-k]').forEach(e=>{v[e.dataset.k]=e.value});
+ box.querySelector('[data-res]').innerHTML=c.run(v);
+}
+function calcChanged(el){
+ const box=el.closest('.calc');if(!box)return;
+ if(el.dataset.k==='sys'){const vi=box.querySelector('[data-k="V"]');if(vi&&['','400','230','24'].includes(vi.value.trim()))vi.value=VDEF[el.value]||vi.value}
+ runCalc(box);
+}
+
 /* ---------- eventi ---------- */
 document.addEventListener('click',e=>{
  const t=e.target.closest('[data-tab],[data-new],[data-newdate],[data-open],[data-filter],[data-act]');
@@ -691,8 +871,8 @@ document.addEventListener('click',e=>{
  else if(t.dataset.act==='close')closeModal();
  else if(t.dataset.act==='settings')openSettings();
 });
-document.addEventListener('input',e=>{if(e.target.classList&&e.target.classList.contains('ln-d'))fillFromListino(e.target);if(e.target.closest&&e.target.closest('#entryForm'))updateTotals();if(e.target.id==='q'){query=e.target.value.trim().toLowerCase();document.getElementById('list').innerHTML=listHtml()}});
-document.addEventListener('change',e=>{if(e.target.id==='mon'&&e.target.value){month=e.target.value;render()}});
+document.addEventListener('input',e=>{if(e.target.closest&&e.target.closest('.calc'))calcChanged(e.target);if(e.target.classList&&e.target.classList.contains('ln-d'))fillFromListino(e.target);if(e.target.closest&&e.target.closest('#entryForm'))updateTotals();if(e.target.id==='q'){query=e.target.value.trim().toLowerCase();document.getElementById('list').innerHTML=listHtml()}});
+document.addEventListener('change',e=>{if(e.target.closest&&e.target.closest('.calc'))calcChanged(e.target);if(e.target.id==='mon'&&e.target.value){month=e.target.value;render()}});
 document.getElementById('close').onclick=closeModal;
 document.getElementById('gear').onclick=openSettings;
 modal.addEventListener('click',e=>{if(e.target===modal)closeModal()});
