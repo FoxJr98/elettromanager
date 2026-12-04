@@ -65,6 +65,8 @@ form{display:grid;gap:12px}label{font-size:13px;color:var(--muted);display:grid;
 <div class="modal" id="modal"><div class="sheet"><div class="topline"><h3 id="modalTitle">Nuovo elemento</h3><button class="close" id="close" aria-label="Chiudi">×</button></div><div id="formArea"></div></div></div>
 <div id="printArea"></div>
 <script>
+const APP_VERSION='2.1';
+window.addEventListener('error',e=>{if(!window.__errShown){window.__errShown=1;alert('Errore nell’app: '+e.message+' (riga '+e.lineno+')')}});
 const KEY='elettromanager_v1', BK_KEY='elettromanager_lastbackup';
 const TYPES=['clients','plants','jobs'];
 const labels={clients:'Clienti',plants:'Impianti',jobs:'Interventi'};
@@ -276,6 +278,7 @@ function openSettings(){
  document.getElementById('formArea').innerHTML=`<div style="display:grid;gap:12px">
  <p class="note" style="margin:0">I dati vivono solo su questo dispositivo: se cancelli i dati del browser o disinstalli l’app, si perdono. Esporta un backup ogni tanto e conservalo in iCloud, Drive o email.</p>
  <p class="note" style="margin:0">Ultimo backup: <b>${last?new Date(last).toLocaleString('it-IT'):'mai'}</b></p>
+ <p class="note" style="margin:0">Versione app: ${APP_VERSION}</p>
  <button class="primary" id="expBtn">⬇ Esporta backup</button>
  <label>Ripristina da file di backup<input type="file" id="impFile" accept="application/json,.json"></label>
  <button class="ghost" data-act="close">Chiudi</button></div>`;
@@ -367,7 +370,7 @@ document.getElementById('gear').onclick=openSettings;
 modal.addEventListener('click',e=>{if(e.target===modal)closeModal()});
 render();
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
-if('serviceWorker' in navigator){window.addEventListener('load',async()=>{try{const reg=await navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'});await reg.update()}catch(e){console.log('Aggiornamento offline non disponibile',e)}})}
+if('serviceWorker' in navigator){const hadSW=!!navigator.serviceWorker.controller;let reloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(hadSW&&!reloaded){reloaded=true;location.reload()}});window.addEventListener('load',async()=>{try{const reg=await navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'});await reg.update()}catch(e){console.log('Aggiornamento offline non disponibile',e)}})}
 </script>
 </body>
 </html>

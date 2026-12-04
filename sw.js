@@ -1,4 +1,4 @@
-const CACHE = 'elettromanager-cache-v4';
+const CACHE = 'elettromanager-cache-v5';
 const FILES = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 const NETWORK_TIMEOUT = 3000;
 
