@@ -51,8 +51,6 @@ form{display:grid;gap:12px}label{font-size:13px;color:var(--muted);display:grid;
 .day{margin-bottom:14px}.day-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;color:var(--muted);font-size:13px;text-transform:capitalize}.day.today .day-head strong{color:var(--yellow)}.day .list{gap:6px}.mini{padding:4px 11px}
 .empty-day{font-size:12px;color:#666;padding:2px 0 4px}
 .month-box{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:13px;font-size:14px;display:grid;gap:7px}.month-box .row{display:flex;justify-content:space-between;gap:10px}.month-box .row span:first-child{color:var(--muted)}.month-box .row.tot{border-top:1px solid var(--line);padding-top:7px;font-weight:700}.month-box .row.tot span:first-child{color:var(--text)}
-#printArea{display:none}
-@media print{html,body{background:#fff!important}body>*:not(#printArea){display:none!important}#printArea{display:block;color:#111;font:14px/1.5 -apple-system,"Segoe UI",sans-serif}#printArea h1{font-size:22px;margin:0 0 4px}#printArea .sub{color:#555;margin:0 0 18px}#printArea h2{font-size:15px;border-bottom:1px solid #999;padding-bottom:3px;margin:18px 0 8px}#printArea table{width:100%;border-collapse:collapse}#printArea th{text-align:left;width:34%;color:#555;font-weight:600;padding:3px 8px 3px 0;vertical-align:top}#printArea td{padding:3px 0}#printArea .txt{white-space:pre-wrap}#printArea img{max-width:100%;max-height:230px;margin-top:12px;border-radius:6px}#printArea .sign{display:flex;gap:30px;margin-top:60px}#printArea .sign div{flex:1;border-top:1px solid #111;padding-top:6px;font-size:12px;color:#555}#printArea table.lines{margin-top:4px}#printArea table.lines th{width:auto;border-bottom:1px solid #999;padding:4px 6px 4px 0}#printArea table.lines td{padding:4px 6px 4px 0;border-bottom:1px solid #ddd}#printArea .num{text-align:right}#printArea tr.tot td{font-weight:700;border-top:1px solid #111;border-bottom:0}}
 @media(min-width:650px){main{padding-top:28px}.modal{align-items:center}.sheet{border-radius:20px}}
 </style>
 </head>
@@ -71,9 +69,8 @@ form{display:grid;gap:12px}label{font-size:13px;color:var(--muted);display:grid;
 <button data-tab="agenda"><i>📅</i>Agenda</button>
 </nav>
 <div class="modal" id="modal"><div class="sheet"><div class="topline"><h3 id="modalTitle">Nuovo elemento</h3><button class="close" id="close" aria-label="Chiudi">×</button></div><div id="formArea"></div></div></div>
-<div id="printArea"></div>
 <script>
-const APP_VERSION='2.2';
+const APP_VERSION='2.3';
 window.addEventListener('error',e=>{if(!window.__errShown){window.__errShown=1;alert('Errore nell’app: '+e.message+' (riga '+e.lineno+')')}});
 const KEY='elettromanager_v1', BK_KEY='elettromanager_lastbackup';
 const TYPES=['clients','plants','jobs','quotes'];
@@ -424,46 +421,177 @@ function markChecked(id){
  if(commit(()=>{byId('plants',id).lastCheck=ymd(new Date())})){render();openForm('plants',id)}
 }
 
-/* ---------- stampa ---------- */
-function doPrint(html){
- document.getElementById('printArea').innerHTML=html;
- closeModal();
- setTimeout(()=>window.print(),200);
+/* ---------- PDF (generato direttamente nell'app, senza librerie) ---------- */
+// larghezze dei caratteri Helvetica / Helvetica-Bold (ASCII 32..126, millesimi di em)
+const HW=[278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,...Array(10).fill(556),278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584];
+const HB=[278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,...Array(10).fill(556),333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584];
+const W1252={'€':128,'‚':130,'ƒ':131,'„':132,'…':133,'†':134,'‡':135,'ˆ':136,'‰':137,'Š':138,'‹':139,'Œ':140,'Ž':142,'‘':145,'’':146,'“':147,'”':148,'•':149,'–':150,'—':151,'˜':152,'™':153,'š':154,'›':155,'œ':156,'ž':158,'Ÿ':159};
+const norm=s=>String(s==null?'':s).replace(/[  ]/g,' ').replace(/[\t\r]/g,' ');
+const enc=s=>{let o='';for(const ch of norm(s)){const c=ch.charCodeAt(0);o+=c<128||c>=160&&c<256?ch:W1252[ch]?String.fromCharCode(W1252[ch]):'?'}return o};
+const chw=(ch,b)=>{let c=ch.charCodeAt(0);if(c<32||c>126){c=ch.normalize('NFD').charCodeAt(0);if(c<32||c>126)return 556}return(b?HB:HW)[c-32]};
+const tw=(s,size,b)=>{let w=0;for(const ch of norm(s))w+=chw(ch,b);return w*size/1000};
+function jpegInfo(bin){
+ let i=2;
+ while(i<bin.length-9){
+  if(bin.charCodeAt(i)!==0xFF){i++;continue}
+  const m=bin.charCodeAt(i+1);
+  if(m===0xFF){i++;continue}
+  if(m>=0xC0&&m<=0xCF&&m!==0xC4&&m!==0xC8&&m!==0xCC)return{h:bin.charCodeAt(i+5)*256+bin.charCodeAt(i+6),w:bin.charCodeAt(i+7)*256+bin.charCodeAt(i+8),comps:bin.charCodeAt(i+9)};
+  i+=2+bin.charCodeAt(i+2)*256+bin.charCodeAt(i+3);
+ }
+ return null;
 }
-window.addEventListener('afterprint',()=>{document.getElementById('printArea').innerHTML=''});
-function linesTable(items,vat){
- const t=totals(items,vat);
- const rows=items.map(i=>`<tr><td>${esc(i.desc)}</td><td class="num">${esc(i.qty)}</td><td class="num">${eur(i.price)}</td><td class="num">${eur(Math.round((i.qty||0)*(i.price||0)*100)/100)}</td></tr>`).join('');
- const foot=vat===null
-  ?`<tr class="tot"><td colspan="3" class="num">Totale</td><td class="num">${eur(t.sub)}</td></tr>`
-  :`<tr><td colspan="3" class="num">Imponibile</td><td class="num">${eur(t.sub)}</td></tr><tr><td colspan="3" class="num">IVA ${esc(vat||0)}%</td><td class="num">${eur(t.iva)}</td></tr><tr class="tot"><td colspan="3" class="num">Totale</td><td class="num">${eur(t.tot)}</td></tr>`;
- return `<table class="lines"><tr><th>Descrizione</th><th class="num">Qtà</th><th class="num">Prezzo</th><th class="num">Importo</th></tr>${rows}${foot}</table>`;
+function PdfDoc(){
+ const PW=595.28,PH=841.89,M=42,CW=PW-2*M,DARK=0.08,MUTED=0.35;
+ const pages=[],imgs=[];let cur,y;
+ const n2=n=>String(Math.round(n*100)/100);
+ const pe=s=>s.replace(/[\\()]/g,'\\$&');
+ const lead=size=>size*1.35;
+ const newPage=()=>{cur=[];pages.push(cur);y=PH-M};
+ const put=(s,x,yy,size,bold,gray)=>cur.push(`${gray} g BT /F${bold?2:1} ${size} Tf ${n2(x)} ${n2(yy)} Td (${pe(enc(s))}) Tj ET`);
+ const hr=(yy,gray,w)=>cur.push(`${gray} G ${w} w ${n2(M)} ${n2(yy)} m ${n2(M+CW)} ${n2(yy)} l S`);
+ const ensure=h=>{if(y-h<M)newPage()};
+ function wrap(s,size,bold,width){
+  const out=[];
+  norm(s).split('\n').forEach(par=>{
+   let line='';
+   par.split(' ').forEach(word=>{
+    while(tw(word,size,bold)>width){
+     let k=1;while(k<word.length&&tw(word.slice(0,k+1),size,bold)<=width)k++;
+     if(line){out.push(line);line=''}
+     out.push(word.slice(0,k));word=word.slice(k);
+    }
+    const t=line?line+' '+word:word;
+    if(!line||tw(t,size,bold)<=width)line=t;else{out.push(line);line=word}
+   });
+   out.push(line);
+  });
+  return out;
+ }
+ newPage();
+ this.h1=s=>{ensure(40);y-=20;put(s,M,y,20,true,DARK);y-=8};
+ this.sub=s=>{wrap(s,10.5,false,CW).forEach(l=>{y-=14;put(l,M,y,10.5,false,MUTED)});y-=6};
+ this.h2=s=>{y-=14;ensure(36);y-=12;put(s,M,y,12,true,DARK);y-=5;hr(y,0.6,0.6);y-=4};
+ this.para=(s,size)=>{size=size||10;const lh=lead(size);wrap(s,size,false,CW).forEach(l=>{ensure(lh);y-=lh;put(l,M,y,size,false,DARK)});y-=4};
+ this.kv=rows=>{
+  const size=10,lh=lead(size),lw=CW*0.34;
+  rows.filter(r=>r[1]).forEach(([k,v])=>{
+   const ls=wrap(v,size,false,CW-lw);
+   ensure(ls.length*lh);
+   put(k,M,y-lh,size,false,MUTED);
+   ls.forEach((l,i)=>put(l,M+lw,y-lh*(i+1),size,false,DARK));
+   y-=ls.length*lh+2;
+  });
+ };
+ this.table=(cols,rows,foot)=>{
+  const size=9.5,lh=lead(size),pad=6,xs=[];let x=M;
+  cols.forEach(c=>{xs.push(x);x+=c.w*CW});
+  const row=(cells,bold)=>{
+   const wr=cells.map((t,i)=>wrap(t,size,bold,cols[i].w*CW-pad));
+   const n=Math.max(1,...wr.map(a=>a.length));
+   ensure(n*lh+6);
+   const top=y;
+   wr.forEach((ls,i)=>ls.forEach((l,k)=>{
+    const wd=cols[i].w*CW-pad;
+    put(l,cols[i].r?xs[i]+wd-tw(l,size,bold):xs[i],top-size-lh*k,size,bold,DARK);
+   }));
+   y=top-n*lh-4;
+  };
+  row(cols.map(c=>c.h),true);hr(y+1,0.4,0.6);y-=3;
+  rows.forEach(r=>{row(r,false);hr(y+1,0.85,0.5);y-=1.5});
+  (foot||[]).forEach(f=>{
+   ensure(lh+8);
+   const last=cols.length-1,top=y-2,b=!!f.bold,base=top-size-1;
+   if(b)hr(top+2,0.08,0.8);
+   put(f.label,xs[last]-pad-tw(f.label,size,b),base,size,b,DARK);
+   put(f.value,xs[last]+cols[last].w*CW-pad-tw(f.value,size,b),base,size,b,DARK);
+   y=top-lh-2;
+  });
+  y-=6;
+ };
+ this.lines=(items,vat)=>{
+  const t=totals(items,vat);
+  const rows=items.map(i=>[i.desc||'',String(i.qty).replace('.',','),eur(i.price),eur(Math.round((i.qty||0)*(i.price||0)*100)/100)]);
+  const foot=vat===null?[{label:'Totale',value:eur(t.sub),bold:true}]:[{label:'Imponibile',value:eur(t.sub)},{label:'IVA '+(vat||0)+'%',value:eur(t.iva)},{label:'Totale',value:eur(t.tot),bold:true}];
+  this.table([{h:'Descrizione',w:.52},{h:'Qtà',w:.1,r:1},{h:'Prezzo',w:.18,r:1},{h:'Importo',w:.2,r:1}],rows,foot);
+ };
+ this.image=(url,maxW,maxH)=>{
+  const m=/^data:image\/jpe?g;base64,(.+)$/.exec(url||'');if(!m)return;
+  let bin;try{bin=atob(m[1])}catch(e){return}
+  const inf=jpegInfo(bin);if(!inf||!inf.w||!inf.h||(inf.comps!==1&&inf.comps!==3))return;
+  const k=Math.min(maxW/inf.w,maxH/inf.h),w=inf.w*k,h=inf.h*k;
+  ensure(h+12);y-=12+h;
+  imgs.push({data:bin,w:inf.w,h:inf.h,comps:inf.comps});
+  cur.push(`q ${n2(w)} 0 0 ${n2(h)} ${n2(M)} ${n2(y)} cm /Im${imgs.length} Do Q`);
+ };
+ this.sign=(a,b)=>{
+  ensure(90);y-=60;
+  const w=(CW-30)/2;
+  [[a,M],[b,M+w+30]].forEach(([t,x])=>{cur.push(`0.08 G 0.8 w ${n2(x)} ${n2(y)} m ${n2(x+w)} ${n2(y)} l S`);put(t,x,y-13,9,false,MUTED)});
+ };
+ this.width=CW;
+ this.build=()=>{
+  const objs=[],add=s=>objs.push(s);
+  add('<< /Type /Catalog /Pages 2 0 R >>');
+  add('');
+  add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+  add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+  const imgIds=imgs.map(im=>add(`<< /Type /XObject /Subtype /Image /Width ${im.w} /Height ${im.h} /ColorSpace /${im.comps===1?'DeviceGray':'DeviceRGB'} /BitsPerComponent 8 /Filter /DCTDecode /Length ${im.data.length} >>\nstream\n${im.data}\nendstream`));
+  const xo=imgIds.map((id,i)=>`/Im${i+1} ${id} 0 R`).join(' ');
+  const kids=[];
+  pages.forEach(p=>{
+   const c=p.join('\n');
+   const cid=add(`<< /Length ${c.length} >>\nstream\n${c}\nendstream`);
+   kids.push(add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PW} ${PH}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << ${xo} >> >> /Contents ${cid} 0 R >>`));
+  });
+  objs[1]=`<< /Type /Pages /Kids [${kids.map(k=>k+' 0 R').join(' ')}] /Count ${kids.length} >>`;
+  let out='%PDF-1.4\n%\xE2\xE3\xCF\xD3\n';const off=[];
+  objs.forEach((o,i)=>{off.push(out.length);out+=`${i+1} 0 obj\n${o}\nendobj\n`});
+  const xr=out.length;
+  out+=`xref\n0 ${objs.length+1}\n0000000000 65535 f \n`+off.map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<< /Size ${objs.length+1} /Root 1 0 R >>\nstartxref\n${xr}\n%%EOF`;
+  const u=new Uint8Array(out.length);
+  for(let i=0;i<out.length;i++)u[i]=out.charCodeAt(i)&255;
+  return u;
+ };
 }
-const prow=(l,v)=>v?`<tr><th>${l}</th><td>${esc(v)}</td></tr>`:'';
-function clientBlock(x){
+async function savePdf(bytes,name,title){
+ const file=new File([bytes],name,{type:'application/pdf'});
+ try{
+  if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title});return}
+ }catch(e){if(e&&e.name==='AbortError')return}
+ const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;document.body.appendChild(a);a.click();a.remove();
+ setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+}
+function pdfClient(d,x){
  const c=x.clientId&&byId('clients',x.clientId),name=c?c.name:x.client;
- return name?`<h2>Cliente</h2><table>${prow('Nome',name)}${prow('Telefono',c&&c.phone)}${prow('Indirizzo',c&&c.address)}</table>`:'';
+ if(!name)return;
+ d.h2('Cliente');d.kv([['Nome',name],['Telefono',c&&c.phone],['Indirizzo',c&&c.address]]);
 }
 function printReport(id){
  const j=byId('jobs',id);if(!j)return;
  const p=j.plantId&&byId('plants',j.plantId);
- doPrint(
-  `<h1>Rapporto di intervento</h1><p class="sub">${esc(j.name)} · ${esc(fmtDate(j.date)||'data non indicata')}${j.time?' '+esc(j.time):''} · ${esc(STATUS[j.status]||'')}</p>`+
-  clientBlock(j)+
-  (p?`<h2>Impianto</h2><table>${prow('Nome',p.name)}${prow('Tipologia',p.kind)}${prow('Ubicazione',p.address)}${prow('Marca / modello',[p.brand,p.model].filter(Boolean).join(' '))}${prow('Matricola',p.serial)}${prow('Ultima verifica',fmtDate(p.lastCheck))}${prow('Prossima verifica',fmtDate(nextCheck(p)))}</table>`:'')+
-  `<h2>Lavoro svolto</h2><p class="txt">${esc(j.detail)||'—'}</p>`+
-  (j.materials&&j.materials.length?`<h2>Materiali utilizzati</h2>${linesTable(j.materials,null)}`:'')+
-  (p&&p.photo?`<img src="${esc(p.photo)}" alt="Foto impianto">`:'')+
-  `<div class="sign"><div>Firma del tecnico</div><div>Firma del cliente</div></div>`);
+ const d=new PdfDoc();
+ d.h1('Rapporto di intervento');
+ d.sub(`${j.name||''} · ${fmtDate(j.date)||'data non indicata'}${j.time?' '+j.time:''} · ${STATUS[j.status]||''}`);
+ pdfClient(d,j);
+ if(p){d.h2('Impianto');d.kv([['Nome',p.name],['Tipologia',p.kind],['Ubicazione',p.address],['Marca / modello',[p.brand,p.model].filter(Boolean).join(' ')],['Matricola',p.serial],['Ultima verifica',fmtDate(p.lastCheck)],['Prossima verifica',fmtDate(nextCheck(p))]])}
+ d.h2('Lavoro svolto');d.para(j.detail||'—');
+ if(j.materials&&j.materials.length){d.h2('Materiali utilizzati');d.lines(j.materials,null)}
+ if(p&&p.photo)d.image(p.photo,d.width,190);
+ d.sign('Firma del tecnico','Firma del cliente');
+ savePdf(d.build(),`rapporto-${safeName(j.name)}.pdf`,'Rapporto di intervento');
 }
 function printQuote(id){
  const q=byId('quotes',id);if(!q)return;
- doPrint(
-  `<h1>Preventivo n. ${esc(q.number||'')}</h1><p class="sub">${esc(q.name)} · ${esc(fmtDate(q.date)||'')}</p>`+
-  clientBlock(q)+
-  `<h2>Dettaglio</h2>${q.items&&q.items.length?linesTable(q.items,q.vat):'<p>—</p>'}`+
-  (q.detail?`<h2>Note e condizioni</h2><p class="txt">${esc(q.detail)}</p>`:'')+
-  `<div class="sign"><div>Il tecnico</div><div>Per accettazione (firma e data)</div></div>`);
+ const d=new PdfDoc();
+ d.h1('Preventivo n. '+(q.number||''));
+ d.sub(`${q.name||''} · ${fmtDate(q.date)||''}`);
+ pdfClient(d,q);
+ d.h2('Dettaglio');
+ if(q.items&&q.items.length)d.lines(q.items,q.vat);else d.para('—');
+ if(q.detail){d.h2('Note e condizioni');d.para(q.detail)}
+ d.sign('Il tecnico','Per accettazione (firma e data)');
+ savePdf(d.build(),`preventivo-${safeName(q.number||q.name)}.pdf`,'Preventivo');
 }
 
 /* ---------- agenda e riepilogo mensile ---------- */
@@ -511,10 +639,16 @@ function renderAgenda(){
  <button class="ghost" data-act="monprint" style="width:100%;margin-top:10px">🖨 Stampa riepilogo</button>`;
 }
 function printMonthly(){
- const m=monthData(month);
- const jobs=m.jobs.length?`<table class="lines"><tr><th>Data</th><th>Intervento</th><th>Cliente</th><th>Stato</th></tr>${m.jobs.map(j=>`<tr><td>${esc(fmtDate(j.date))}${j.time?' '+esc(j.time):''}</td><td>${esc(j.name)}</td><td>${esc(clientName(j))}</td><td>${esc(STATUS[j.status]||'')}</td></tr>`).join('')}</table>`:'<p>Nessun intervento.</p>';
- const mats=m.mat.length?`<table class="lines"><tr><th>Descrizione</th><th class="num">Qtà</th><th class="num">Importo</th></tr>${m.mat.map(x=>`<tr><td>${esc(x.desc)}</td><td class="num">${r2(x.qty)}</td><td class="num">${eur(x.val)}</td></tr>`).join('')}<tr class="tot"><td colspan="2" class="num">Totale materiali</td><td class="num">${eur(m.matTot)}</td></tr></table>`:'<p>Nessun materiale registrato.</p>';
- doPrint(`<h1>Riepilogo ${esc(monthLabel(month))}</h1><p class="sub">Interventi: ${m.jobs.length} · Preventivi emessi: ${m.quotes.length} · Accettati: ${eur(m.accepted)}</p><h2>Interventi</h2>${jobs}<h2>Materiali (interventi completati)</h2>${mats}`);
+ const m=monthData(month),d=new PdfDoc();
+ d.h1('Riepilogo '+monthLabel(month));
+ d.sub(`Interventi: ${m.jobs.length} · Preventivi emessi: ${m.quotes.length} · Accettati: ${eur(m.accepted)}`);
+ d.h2('Interventi');
+ if(m.jobs.length)d.table([{h:'Data',w:.2},{h:'Intervento',w:.38},{h:'Cliente',w:.27},{h:'Stato',w:.15}],m.jobs.map(j=>[fmtDate(j.date)+(j.time?' '+j.time:''),j.name||'',clientName(j),STATUS[j.status]||'']));
+ else d.para('Nessun intervento.');
+ d.h2('Materiali (interventi completati)');
+ if(m.mat.length)d.table([{h:'Descrizione',w:.6},{h:'Qtà',w:.15,r:1},{h:'Importo',w:.25,r:1}],m.mat.map(x=>[x.desc,String(r2(x.qty)).replace('.',','),eur(x.val)]),[{label:'Totale materiali',value:eur(m.matTot),bold:true}]);
+ else d.para('Nessun materiale registrato.');
+ savePdf(d.build(),`riepilogo-${month}.pdf`,'Riepilogo mensile');
 }
 
 /* ---------- eventi ---------- */
