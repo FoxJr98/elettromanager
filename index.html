@@ -70,11 +70,11 @@ form{display:grid;gap:12px}label{font-size:13px;color:var(--muted);display:grid;
 </nav>
 <div class="modal" id="modal"><div class="sheet"><div class="topline"><h3 id="modalTitle">Nuovo elemento</h3><button class="close" id="close" aria-label="Chiudi">×</button></div><div id="formArea"></div></div></div>
 <script>
-const APP_VERSION='2.3';
+const APP_VERSION='2.4';
 window.addEventListener('error',e=>{if(!window.__errShown){window.__errShown=1;alert('Errore nell’app: '+e.message+' (riga '+e.lineno+')')}});
 const KEY='elettromanager_v1', BK_KEY='elettromanager_lastbackup';
 const TYPES=['clients','plants','jobs','quotes'];
-const labels={clients:'Clienti',plants:'Impianti',jobs:'Interventi',quotes:'Preventivi'};
+const labels={clients:'Clienti',plants:'Impianti',jobs:'Interventi',quotes:'Preventivi',prices:'Listino materiali'};
 const QSTATUS={draft:'Bozza',sent:'Inviato',ok:'Accettato',no:'Rifiutato'},QCLS={draft:'draft',sent:'doing',ok:'done',no:'late'};
 const eurFmt=new Intl.NumberFormat('it-IT',{style:'currency',currency:'EUR'});
 const eur=n=>eurFmt.format(n||0);
@@ -98,6 +98,8 @@ function normalize(d){
  });
  d.jobs.forEach(x=>{if(!x.status)x.status='done';if(!Array.isArray(x.materials))x.materials=[]});
  d.quotes.forEach(x=>{x.id=x.id||uid();if(!Array.isArray(x.items))x.items=[];if(!x.status)x.status='draft'});
+ if(!Array.isArray(d.prices))d.prices=[];
+ d.prices.forEach(x=>{x.id=x.id||uid();x.price=+x.price||0});
  return d;
 }
 function load(){let d=null;try{d=JSON.parse(localStorage.getItem(KEY))}catch(e){}return normalize(d)}
@@ -131,11 +133,12 @@ function itemHtml(type,x){
  if(type==='plants')sub=[clientName(x),x.kind,nextCheck(x)?'Prossima verifica '+fmtDate(nextCheck(x)):'',x.address].filter(Boolean).join(' · ');
  if(type==='jobs')sub=[fmtDate(x.date)+(x.date&&x.time?' '+x.time:''),clientName(x),plantName(x)].filter(Boolean).join(' · ');
  if(type==='quotes')sub=[x.number,fmtDate(x.date),clientName(x),eur(totals(x.items,x.vat).tot)].filter(Boolean).join(' · ');
+ if(type==='prices')sub=[eur(x.price)+(x.unit?' / '+x.unit:''),x.code].filter(Boolean).join(' · ');
  const thumb=type==='plants'&&x.photo?`<img class="thumb" src="${esc(x.photo)}" alt="">`:'';
  const title=esc(x.name||'Senza titolo')+(type==='jobs'?badge(x.status):type==='plants'?dueBadge(x):type==='quotes'?qbadge(x.status):'');
  return `<button class="item" data-open="${type}:${x.id}">${thumb}<div class="body"><strong>${title}</strong><small>${esc(sub)||'&nbsp;'}</small></div><span class="chev">›</span></button>`;
 }
-function searchText(type,x){return [x.name,x.phone,x.address,x.detail,x.kind,x.brand,x.model,x.serial,clientName(x),plantName(x),x.number,(x.items||[]).map(i=>i.desc).join(' '),(x.materials||[]).map(i=>i.desc).join(' ')].join(' ').toLowerCase()}
+function searchText(type,x){return [x.name,x.phone,x.address,x.detail,x.kind,x.brand,x.model,x.serial,x.code,clientName(x),plantName(x),x.number,(x.items||[]).map(i=>i.desc).join(' '),(x.materials||[]).map(i=>i.desc).join(' ')].join(' ').toLowerCase()}
 function sorted(type){
  const a=data[type].slice();
  if(type==='jobs'||type==='quotes')a.sort((p,q)=>(q.date||'').localeCompare(p.date||''));
@@ -172,7 +175,8 @@ function render(){
   <button data-new="jobs"><b>🛠</b>Nuovo intervento<span>Pianifica o annota un lavoro</span></button>
   <button data-tab="jobs"><b>▤</b>Storico lavori<span>Consulta gli interventi</span></button>
   <button data-new="quotes"><b>€</b>Nuovo preventivo<span>Voci, IVA e PDF</span></button>
-  <button data-tab="agenda"><b>📅</b>Agenda<span>Settimana e riepilogo mese</span></button></div>
+  <button data-tab="agenda"><b>📅</b>Agenda<span>Settimana e riepilogo mese</span></button>
+  <button data-tab="prices" style="grid-column:1/-1"><b>▦</b>Listino materiali<span>Articoli e prezzi da riusare in interventi e preventivi (${data.prices.length})</span></button></div>
   <p class="note">I dati sono salvati su questo dispositivo. Usa ⚙ in alto per esportare un backup o ripristinarlo.</p>`;
  }else if(tab==='agenda'){renderAgenda()}else{
   const segs=tab==='jobs'?[['all','Tutti'],['todo','Da fare'],['doing','In corso'],['done','Completati']]:tab==='quotes'?[['all','Tutti'],['draft','Bozze'],['sent','Inviati'],['ok','Accettati'],['no','Rifiutati']]:null;
@@ -188,7 +192,8 @@ const CONFIGS={
  clients:{title:'cliente',fields:[['name','Nome cliente','text',1],['phone','Telefono','tel'],['address','Indirizzo','text'],['detail','Note','textarea']]},
  plants:{title:'impianto',fields:[['name','Nome impianto / quadro','text',1],['clientId','Cliente associato','client'],['kind','Tipologia (civile, industriale, quadro...)','text'],['address','Indirizzo / ubicazione','text'],['brand','Marca','text'],['model','Modello','text'],['serial','Matricola / codice impianto','text'],['lastCheck','Ultima verifica','date'],['checkEvery','Periodicità verifica','every'],['detail','Dati tecnici e note','textarea']]},
  jobs:{title:'intervento',fields:[['name','Titolo intervento','text',1],['clientId','Cliente','client'],['plantId','Impianto','plant'],['date','Data','date'],['time','Ora','time'],['status','Stato','status'],['materials','Materiali utilizzati','lines'],['detail','Descrizione del lavoro e note','textarea']]},
- quotes:{title:'preventivo',fields:[['name','Oggetto del preventivo','text',1],['clientId','Cliente','client'],['date','Data','date'],['status','Stato','qstatus'],['items','Voci del preventivo','lines'],['vat','Aliquota IVA %','vat'],['detail','Note e condizioni','textarea']]}
+ quotes:{title:'preventivo',fields:[['name','Oggetto del preventivo','text',1],['clientId','Cliente','client'],['date','Data','date'],['status','Stato','qstatus'],['items','Voci del preventivo','lines'],['vat','Aliquota IVA %','vat'],['detail','Note e condizioni','textarea']]},
+ prices:{title:'articolo',fields:[['name','Descrizione articolo','text',1],['code','Codice (facoltativo)','text'],['unit','Unità di misura (pz, m, kg...)','text'],['price','Prezzo €','money']]}
 };
 function clientOptions(sel){return '<option value="">— nessuno —</option>'+sorted('clients').map(c=>`<option value="${c.id}"${c.id===sel?' selected':''}>${esc(c.name)}</option>`).join('')}
 function plantOptions(clientId,sel){
@@ -205,6 +210,7 @@ function fieldHtml([n,l,t,req],item){
  if(t==='vat')return `<label>${l}<input name="${n}" type="number" inputmode="decimal" step="any" min="0" max="100" value="${esc(v===''&&!item.id?22:v)}"></label>`;
  if(t==='every')return `<label>${l}<select name="${n}">${[['','Nessuna'],['6','Ogni 6 mesi'],['12','Ogni anno'],['24','Ogni 2 anni'],['36','Ogni 3 anni'],['60','Ogni 5 anni']].map(([k,s])=>`<option value="${k}"${String(v)===k?' selected':''}>${s}</option>`).join('')}</select></label>`;
  if(t==='status')return `<label>${l}<select name="${n}">${Object.entries(STATUS).map(([k,s])=>`<option value="${k}"${(v||'todo')===k?' selected':''}>${s}</option>`).join('')}</select></label>`;
+ if(t==='money')return `<label>${l}<input name="${n}" type="number" inputmode="decimal" step="any" min="0" placeholder="0,00" value="${esc(v)}"></label>`;
  const dv=t==='date'&&!item.id&&!v?ymd(new Date()):v;
  return `<label>${l}<input name="${n}" type="${t}" ${req?'required':''} placeholder="${l}" value="${esc(dv)}"></label>`;
 }
@@ -262,6 +268,7 @@ function openForm(type,id,preset){
   delete obj.undefined;
   c.fields.filter(f=>f[2]==='lines').forEach(f=>{obj[f[0]]=readLines(f[0])});
   if(obj.vat!==undefined)obj.vat=parseFloat(obj.vat)||0;
+  if(type==='prices')obj.price=parseFloat(obj.price)||0;
   const ok=commit(()=>{
    if(id){
     const cur=byId(type,id);
@@ -326,7 +333,7 @@ function importBackup(ev){
   try{
    const d=normalize(JSON.parse(r.result));
    if(!d.clients.length&&!d.plants.length&&!d.jobs.length&&!confirm('Il file sembra vuoto. Sostituire comunque i dati attuali?'))return;
-   if(!confirm(`Il ripristino sostituisce tutti i dati attuali con: ${d.clients.length} clienti, ${d.plants.length} impianti, ${d.jobs.length} interventi, ${d.quotes.length} preventivi. Continuare?`))return;
+   if(!confirm(`Il ripristino sostituisce tutti i dati attuali con: ${d.clients.length} clienti, ${d.plants.length} impianti, ${d.jobs.length} interventi, ${d.quotes.length} preventivi, ${d.prices.length} articoli del listino. Continuare?`))return;
    const old=data;data=d;
    if(!save()){data=old;return}
    closeModal();setTab('home');
@@ -336,10 +343,12 @@ function importBackup(ev){
 }
 
 /* ---------- voci (preventivi e materiali) ---------- */
-const lineRow=l=>`<div class="ln"><input class="ln-d" placeholder="Descrizione" value="${esc(l.desc)}"><input class="ln-q" type="number" inputmode="decimal" step="any" min="0" placeholder="Qtà" value="${l.qty==null?'':esc(l.qty)}"><input class="ln-p" type="number" inputmode="decimal" step="any" min="0" placeholder="€" value="${l.price==null?'':esc(l.price)}"><button type="button" class="ghost ln-x" data-act="rmline" aria-label="Rimuovi voce">×</button></div>`;
+const lineRow=(l,lid)=>`<div class="ln"><input class="ln-d"${lid?` list="${lid}"`:''} placeholder="Descrizione" value="${esc(l.desc)}"><input class="ln-q" type="number" inputmode="decimal" step="any" min="0" placeholder="Qtà" value="${l.qty==null?'':esc(l.qty)}"><input class="ln-p" type="number" inputmode="decimal" step="any" min="0" placeholder="€" value="${l.price==null?'':esc(l.price)}"><button type="button" class="ghost ln-x" data-act="rmline" aria-label="Rimuovi voce">×</button></div>`;
 function linesHtml(name,label,arr){
- const rows=(arr&&arr.length?arr:[{}]).map(lineRow).join('');
- return `<div class="lines-box" data-lines="${name}"><span class="lbl">${label}</span><div class="lines-rows">${rows}</div><button type="button" class="ghost" data-act="addline:${name}" style="width:100%">＋ Aggiungi voce</button><div class="lines-total"></div></div>`;
+ const lid=data.prices.length?'listino-'+name:'';
+ const rows=(arr&&arr.length?arr:[{}]).map(l=>lineRow(l,lid)).join('');
+ const dl=lid?`<datalist id="${lid}">${sorted('prices').map(a=>`<option value="${esc(a.name)}">${esc(eur(a.price)+(a.unit?' / '+a.unit:''))}</option>`).join('')}</datalist>`:'';
+ return `<div class="lines-box" data-lines="${name}"><span class="lbl">${label}</span><div class="lines-rows">${rows}</div><button type="button" class="ghost" data-act="addline:${name}" style="width:100%">＋ Aggiungi voce</button><div class="lines-total"></div>${dl}</div>`;
 }
 function readLines(name){
  const box=document.querySelector(`[data-lines="${name}"]`);if(!box)return[];
@@ -348,9 +357,17 @@ function readLines(name){
   return{desc,qty:isNaN(q)?1:q,price:isNaN(p)?0:p};
  }).filter(l=>l.desc||l.price);
 }
+function fillFromListino(inp){
+ const v=inp.value.trim().toLowerCase();if(!v)return;
+ const a=data.prices.find(x=>(x.name||'').trim().toLowerCase()===v);if(!a)return;
+ const row=inp.closest('.ln'),p=row.querySelector('.ln-p'),q=row.querySelector('.ln-q');
+ if(!p.value||p.dataset.auto===p.value){p.value=a.price;p.dataset.auto=String(a.price)}
+ if(!q.value)q.value=1;
+}
 function addLine(name){
  const rows=document.querySelector(`[data-lines="${name}"] .lines-rows`);if(!rows)return;
- rows.insertAdjacentHTML('beforeend',lineRow({}));
+ const first=rows.querySelector('.ln-d');
+ rows.insertAdjacentHTML('beforeend',lineRow({},first?first.getAttribute('list')||'':''));
  const last=rows.querySelector('.ln:last-child .ln-d');if(last)last.focus();
 }
 function updateTotals(){
@@ -674,7 +691,7 @@ document.addEventListener('click',e=>{
  else if(t.dataset.act==='close')closeModal();
  else if(t.dataset.act==='settings')openSettings();
 });
-document.addEventListener('input',e=>{if(e.target.closest&&e.target.closest('#entryForm'))updateTotals();if(e.target.id==='q'){query=e.target.value.trim().toLowerCase();document.getElementById('list').innerHTML=listHtml()}});
+document.addEventListener('input',e=>{if(e.target.classList&&e.target.classList.contains('ln-d'))fillFromListino(e.target);if(e.target.closest&&e.target.closest('#entryForm'))updateTotals();if(e.target.id==='q'){query=e.target.value.trim().toLowerCase();document.getElementById('list').innerHTML=listHtml()}});
 document.addEventListener('change',e=>{if(e.target.id==='mon'&&e.target.value){month=e.target.value;render()}});
 document.getElementById('close').onclick=closeModal;
 document.getElementById('gear').onclick=openSettings;
