@@ -81,7 +81,7 @@ form{display:grid;gap:12px}label{font-size:13px;color:var(--muted);display:grid;
 </nav>
 <div class="modal" id="modal"><div class="sheet"><div class="topline"><h3 id="modalTitle">Nuovo elemento</h3><button class="close" id="close" aria-label="Chiudi">×</button></div><div id="formArea"></div></div></div>
 <script>
-const APP_VERSION='2.6';
+const APP_VERSION='2.7';
 window.addEventListener('error',e=>{if(!window.__errShown){window.__errShown=1;alert('Errore nell’app: '+e.message+' (riga '+e.lineno+')')}});
 const KEY='elettromanager_v1', BK_KEY='elettromanager_lastbackup';
 const TYPES=['clients','plants','jobs','quotes'];
@@ -110,7 +110,8 @@ function normalize(d){
  d.jobs.forEach(x=>{if(!x.status)x.status='done';if(!Array.isArray(x.materials))x.materials=[]});
  d.quotes.forEach(x=>{x.id=x.id||uid();if(!Array.isArray(x.items))x.items=[];if(!x.status)x.status='draft'});
  if(!Array.isArray(d.prices))d.prices=[];
- d.prices.forEach(x=>{x.id=x.id||uid();x.price=+x.price||0});
+ d.prices.forEach(x=>{x.id=x.id||uid();x.price=+x.price||0;x.cost=+x.cost||0;x.markup=(x.markup===''||x.markup==null||!isFinite(+x.markup))?'':+x.markup});
+ if(!d.company||typeof d.company!=='object'||Array.isArray(d.company))d.company={};
  return d;
 }
 function load(){let d=null;try{d=JSON.parse(localStorage.getItem(KEY))}catch(e){}return normalize(d)}
@@ -144,7 +145,7 @@ function itemHtml(type,x){
  if(type==='plants')sub=[clientName(x),x.kind,nextCheck(x)?'Prossima verifica '+fmtDate(nextCheck(x)):'',x.address].filter(Boolean).join(' · ');
  if(type==='jobs')sub=[fmtDate(x.date)+(x.date&&x.time?' '+x.time:''),clientName(x),plantName(x)].filter(Boolean).join(' · ');
  if(type==='quotes')sub=[x.number,fmtDate(x.date),clientName(x),eur(totals(x.items,x.vat).tot)].filter(Boolean).join(' · ');
- if(type==='prices')sub=[eur(x.price)+(x.unit?' / '+x.unit:''),x.code].filter(Boolean).join(' · ');
+ if(type==='prices')sub=[eur(x.price)+(x.unit?' / '+x.unit:''),x.code,x.cost>0&&x.price>0?'costo '+eur(x.cost)+' · +'+Math.round((x.price/x.cost-1)*100)+'%':''].filter(Boolean).join(' · ');
  const thumb=type==='plants'&&x.photo?`<img class="thumb" src="${esc(x.photo)}" alt="">`:'';
  const title=esc(x.name||'Senza titolo')+(type==='jobs'?badge(x.status):type==='plants'?dueBadge(x):type==='quotes'?qbadge(x.status):'');
  return `<button class="item" data-open="${type}:${x.id}">${thumb}<div class="body"><strong>${title}</strong><small>${esc(sub)||'&nbsp;'}</small></div><span class="chev">›</span></button>`;
@@ -193,7 +194,7 @@ function render(){
  }else if(tab==='agenda'){renderAgenda()}else if(tab==='calc'){renderCalc()}else{
   const segs=tab==='jobs'?[['all','Tutti'],['todo','Da fare'],['doing','In corso'],['done','Completati']]:tab==='quotes'?[['all','Tutti'],['draft','Bozze'],['sent','Inviati'],['ok','Accettati'],['no','Rifiutati']]:null;
   const seg=segs?`<div class="seg">${segs.map(([k,l])=>`<button data-filter="${k}" class="${filter===k?'on':''}">${l}</button>`).join('')}</div>`:'';
-  app.innerHTML=`<div class="section-head"><h2>${labels[tab]}</h2><div style="display:flex;gap:8px">${tab==='prices'?'<button class="ghost" data-act="impprices">⬆ Importa</button>':''}<button class="primary" data-new="${tab}">＋ Aggiungi</button></div></div>
+  app.innerHTML=`<div class="section-head"><h2>${labels[tab]}</h2><div style="display:flex;gap:8px">${tab==='prices'?'<button class="ghost" data-act="ptools">％ Ricarico</button><button class="ghost" data-act="impprices">⬆ Importa</button>':''}<button class="primary" data-new="${tab}">＋ Aggiungi</button></div></div>
   <input class="search" id="q" type="search" placeholder="Cerca in ${labels[tab].toLowerCase()}…" value="${esc(query)}">${seg}<div class="list" id="list">${listHtml()}</div>`;
  }
 }
@@ -201,11 +202,11 @@ function setTab(t){tab=t;query='';filter='all';render();window.scrollTo(0,0)}
 
 /* ---------- form ---------- */
 const CONFIGS={
- clients:{title:'cliente',fields:[['name','Nome cliente','text',1],['phone','Telefono','tel'],['address','Indirizzo','text'],['detail','Note','textarea']]},
+ clients:{title:'cliente',fields:[['name','Nome cliente','text',1],['phone','Telefono','tel'],['email','Email','email'],['address','Indirizzo','text'],['detail','Note','textarea']]},
  plants:{title:'impianto',fields:[['name','Nome impianto / quadro','text',1],['clientId','Cliente associato','client'],['kind','Tipologia (civile, industriale, quadro...)','text'],['address','Indirizzo / ubicazione','text'],['brand','Marca','text'],['model','Modello','text'],['serial','Matricola / codice impianto','text'],['lastCheck','Ultima verifica','date'],['checkEvery','Periodicità verifica','every'],['detail','Dati tecnici e note','textarea']]},
  jobs:{title:'intervento',fields:[['name','Titolo intervento','text',1],['clientId','Cliente','client'],['plantId','Impianto','plant'],['date','Data','date'],['time','Ora','time'],['status','Stato','status'],['materials','Materiali utilizzati','lines'],['detail','Descrizione del lavoro e note','textarea']]},
  quotes:{title:'preventivo',fields:[['name','Oggetto del preventivo','text',1],['clientId','Cliente','client'],['date','Data','date'],['status','Stato','qstatus'],['items','Voci del preventivo','lines'],['vat','Aliquota IVA %','vat'],['detail','Note e condizioni','textarea']]},
- prices:{title:'articolo',fields:[['name','Descrizione articolo','text',1],['code','Codice (facoltativo)','text'],['unit','Unità di misura (pz, m, kg...)','text'],['price','Prezzo €','money']]}
+ prices:{title:'articolo',fields:[['name','Descrizione articolo','text',1],['code','Codice (facoltativo)','text'],['unit','Unità di misura (pz, m, kg...)','text'],['cost','Costo di acquisto € (facoltativo)','money'],['markup','Ricarico % (facoltativo)','markup'],['price','Prezzo di vendita €','money']]}
 };
 function clientOptions(sel){return '<option value="">— nessuno —</option>'+sorted('clients').map(c=>`<option value="${c.id}"${c.id===sel?' selected':''}>${esc(c.name)}</option>`).join('')}
 function plantOptions(clientId,sel){
@@ -222,7 +223,8 @@ function fieldHtml([n,l,t,req],item){
  if(t==='vat')return `<label>${l}<input name="${n}" type="number" inputmode="decimal" step="any" min="0" max="100" value="${esc(v===''&&!item.id?22:v)}"></label>`;
  if(t==='every')return `<label>${l}<select name="${n}">${[['','Nessuna'],['6','Ogni 6 mesi'],['12','Ogni anno'],['24','Ogni 2 anni'],['36','Ogni 3 anni'],['60','Ogni 5 anni']].map(([k,s])=>`<option value="${k}"${String(v)===k?' selected':''}>${s}</option>`).join('')}</select></label>`;
  if(t==='status')return `<label>${l}<select name="${n}">${Object.entries(STATUS).map(([k,s])=>`<option value="${k}"${(v||'todo')===k?' selected':''}>${s}</option>`).join('')}</select></label>`;
- if(t==='money')return `<label>${l}<input name="${n}" type="number" inputmode="decimal" step="any" min="0" placeholder="0,00" value="${esc(v)}"></label>`;
+ if(t==='money')return `<label>${l}<input name="${n}" type="number" inputmode="decimal" step="any" min="0" placeholder="0,00" value="${esc(v===0?'':v)}"></label>`;
+ if(t==='markup')return `<label>${l}<input name="${n}" type="number" inputmode="decimal" step="any" min="0" placeholder="es. 30" value="${esc(v)}"></label>`;
  const dv=t==='date'&&!item.id&&!v?ymd(new Date()):v;
  return `<label>${l}<input name="${n}" type="${t}" ${req?'required':''} placeholder="${l}" value="${esc(dv)}"></label>`;
 }
@@ -252,6 +254,8 @@ function linksHtml(type,item){
  if(type!=='clients'&&item.clientId){const c=byId('clients',item.clientId);if(c&&c.phone)l.unshift(`<a class="ghost" href="tel:${esc(c.phone.replace(/[^\d+]/g,''))}">📞 Cliente</a>`)}
  if(type==='jobs'&&item.id){l.push(`<button type="button" class="ghost" data-act="report:${item.id}">🖨 Rapporto / PDF</button>`);if(item.date)l.push(`<button type="button" class="ghost" data-act="jics:${item.id}">📅 Calendario</button>`)}
  if(type==='quotes'&&item.id)l.push(`<button type="button" class="ghost" data-act="qprint:${item.id}">🖨 Stampa / PDF</button>`,`<button type="button" class="ghost" data-act="q2job:${item.id}">🛠 Crea intervento</button>`);
+ if(type==='clients'&&item.email)l.push(`<a class="ghost" href="mailto:${esc(item.email)}">✉ Email</a>`);
+ l.push(...extraLinks(type,item));
  return l.length?`<div class="links">${l.join('')}</div>`:'';
 }
 let pendingPhoto; // undefined = invariata, null = rimossa, stringa = nuova
@@ -267,6 +271,7 @@ function openForm(type,id,preset){
   ${id?'<button type="button" class="danger" id="delBtn">Elimina</button>':''}</form>`;
  const form=document.getElementById('entryForm');
  updateTotals();
+ if(type==='prices')initAutoPrice(item);
  const fc=document.getElementById('f_client'),fp=document.getElementById('f_plant');
  if(fc&&fp)fc.onchange=()=>{fp.innerHTML=plantOptions(fc.value,'')};
  if(fp&&fc)fp.onchange=()=>{const p=byId('plants',fp.value);if(p&&p.clientId&&!fc.value)fc.value=p.clientId};
@@ -280,7 +285,7 @@ function openForm(type,id,preset){
   delete obj.undefined;
   c.fields.filter(f=>f[2]==='lines').forEach(f=>{obj[f[0]]=readLines(f[0])});
   if(obj.vat!==undefined)obj.vat=parseFloat(obj.vat)||0;
-  if(type==='prices')obj.price=parseFloat(obj.price)||0;
+  if(type==='prices'){obj.price=parseFloat(obj.price)||0;obj.cost=parseFloat(obj.cost)||0;const mk=parseFloat(obj.markup);obj.markup=isFinite(mk)?mk:'';if(obj.price===0&&obj.cost>0&&obj.markup!=='')obj.price=r2(obj.cost*(1+obj.markup/100))}
   const ok=commit(()=>{
    if(id){
     const cur=byId(type,id);
@@ -322,6 +327,7 @@ function openSettings(){
  <p class="note" style="margin:0">I dati vivono solo su questo dispositivo: se cancelli i dati del browser o disinstalli l’app, si perdono. Esporta un backup ogni tanto e conservalo in iCloud, Drive o email.</p>
  <p class="note" style="margin:0">Ultimo backup: <b>${last?new Date(last).toLocaleString('it-IT'):'mai'}</b></p>
  <p class="note" style="margin:0">Versione app: ${APP_VERSION}</p>
+ <button class="ghost" data-act="company">🏢 Dati azienda e logo</button>
  <button class="primary" id="expBtn">⬇ Esporta backup</button>
  <label>Ripristina da file di backup<input type="file" id="impFile" accept="application/json,.json"></label>
  <button class="ghost" data-act="close">Chiudi</button></div>`;
@@ -365,7 +371,7 @@ function parsePrice(v){
  const n=parseFloat(t);return isFinite(n)?n:NaN;
 }
 function parseDelimited(text){
- text=String(text).replace(/^﻿/,'');
+ text=String(text).replace(/^/,'');
  const first=text.split(/\r?\n/).find(l=>l.trim())||'';
  const cnt=c=>(first.match(new RegExp(c==='\t'?'\\t':'\\'+c,'g'))||[]).length;
  const d=[['\t',cnt('\t')],[';',cnt(';')],[',',cnt(',')]].sort((a,b)=>b[1]-a[1])[0];
@@ -460,7 +466,7 @@ function applyPriceImport(items){
   if(ex){next.push([ex,it]);updated++}else{next.push([null,it]);added++}
  });
  return{added,updated,run:()=>{next.forEach(([ex,it])=>{
-  if(ex){ex.name=it.name;ex.price=it.price;if(it.code)ex.code=it.code;if(it.unit)ex.unit=it.unit}
+  if(ex){ex.name=it.name;if(+ex.cost>0){ex.cost=it.price;ex.price=(ex.markup!==''&&ex.markup!=null)?Math.round(it.price*(1+ex.markup/100)*100)/100:it.price}else ex.price=it.price;if(it.code)ex.code=it.code;if(it.unit)ex.unit=it.unit}
   else{const a={id:uid(),name:it.name,code:it.code,unit:it.unit,price:it.price};data.prices.push(a);idx.set(key(a),a);idx.set('n:'+a.name.toLowerCase(),a)}
  })}};
 }
@@ -701,9 +707,31 @@ function PdfDoc(){
   imgs.push({data:bin,w:inf.w,h:inf.h,comps:inf.comps});
   cur.push(`q ${n2(w)} 0 0 ${n2(h)} ${n2(M)} ${n2(y)} cm /Im${imgs.length} Do Q`);
  };
- this.sign=(a,b)=>{
+ const pimg=(url,x,yy,maxW,maxH,fromTop)=>{
+  const m=/^data:image\/jpe?g;base64,(.+)$/.exec(url||'');if(!m)return null;
+  let bin;try{bin=atob(m[1])}catch(e){return null}
+  const inf=jpegInfo(bin);if(!inf||!inf.w||!inf.h||(inf.comps!==1&&inf.comps!==3))return null;
+  const k=Math.min(maxW/inf.w,maxH/inf.h),w=inf.w*k,h=inf.h*k,yb=fromTop?yy-h:yy;
+  imgs.push({data:bin,w:inf.w,h:inf.h,comps:inf.comps});
+  cur.push(`q ${n2(w)} 0 0 ${n2(h)} ${n2(x)} ${n2(yb)} cm /Im${imgs.length} Do Q`);
+  return{w,h};
+ };
+ this.letterhead=co=>{
+  if(!co||!(co.name||co.logo))return;
+  const y0=y,lg=co.logo?pimg(co.logo,M,y0,120,56,true):null,x=lg?M+lg.w+12:M;
+  const L=[];
+  if(co.name)L.push([co.name,13,true,DARK]);
+  if(co.address)L.push([co.address,9,false,MUTED]);
+  const l3=[co.vat&&'P.IVA '+co.vat,co.phone,co.email].filter(Boolean).join(' · ');if(l3)L.push([l3,9,false,MUTED]);
+  if(co.reg)L.push([co.reg,9,false,MUTED]);
+  let yy=y0-12;
+  L.forEach(([s,sz,b,g])=>{wrap(s,sz,b,CW-(x-M)).forEach(l=>{put(l,x,yy,sz,b,g);yy-=sz*1.35})});
+  y=Math.min(yy,y0-(lg?lg.h:0))-4;hr(y,0.75,0.8);y-=6;
+ };
+ this.sign=(a,b,sigUrl)=>{
   ensure(90);y-=60;
   const w=(CW-30)/2;
+  if(sigUrl)pimg(sigUrl,M+w+30,y+2,w,52,false);
   [[a,M],[b,M+w+30]].forEach(([t,x])=>{cur.push(`0.08 G 0.8 w ${n2(x)} ${n2(y)} m ${n2(x+w)} ${n2(y)} l S`);put(t,x,y-13,9,false,MUTED)});
  };
  this.width=CW;
@@ -748,6 +776,7 @@ function printReport(id){
  const j=byId('jobs',id);if(!j)return;
  const p=j.plantId&&byId('plants',j.plantId);
  const d=new PdfDoc();
+ d.letterhead(data.company);
  d.h1('Rapporto di intervento');
  d.sub(`${j.name||''} · ${fmtDate(j.date)||'data non indicata'}${j.time?' '+j.time:''} · ${STATUS[j.status]||''}`);
  pdfClient(d,j);
@@ -755,19 +784,20 @@ function printReport(id){
  d.h2('Lavoro svolto');d.para(j.detail||'—');
  if(j.materials&&j.materials.length){d.h2('Materiali utilizzati');d.lines(j.materials,null)}
  if(p&&p.photo)d.image(p.photo,d.width,190);
- d.sign('Firma del tecnico','Firma del cliente');
+ d.sign('Firma del tecnico','Firma del cliente',j.signature);
  savePdf(d.build(),`rapporto-${safeName(j.name)}.pdf`,'Rapporto di intervento');
 }
 function printQuote(id){
  const q=byId('quotes',id);if(!q)return;
  const d=new PdfDoc();
+ d.letterhead(data.company);
  d.h1('Preventivo n. '+(q.number||''));
  d.sub(`${q.name||''} · ${fmtDate(q.date)||''}`);
  pdfClient(d,q);
  d.h2('Dettaglio');
  if(q.items&&q.items.length)d.lines(q.items,q.vat);else d.para('—');
  if(q.detail){d.h2('Note e condizioni');d.para(q.detail)}
- d.sign('Il tecnico','Per accettazione (firma e data)');
+ d.sign('Il tecnico','Per accettazione (firma e data)',q.signature);
  savePdf(d.build(),`preventivo-${safeName(q.number||q.name)}.pdf`,'Preventivo');
 }
 
@@ -1025,6 +1055,216 @@ function calcChanged(el){
  runCalc(box);
 }
 
+/* ---------- v2.7: azienda, firma cliente, messaggi, ricarico listino, dichiarazione di conformità ---------- */
+const clientOf=x=>(x&&x.clientId&&byId('clients',x.clientId))||null;
+
+function compressLogo(file){return new Promise((resolve,reject)=>{const r=new FileReader();r.onerror=reject;r.onload=()=>{const im=new Image();im.onerror=reject;im.onload=()=>{const k=Math.min(1,400/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);resolve(c.toDataURL('image/jpeg',0.85))};im.src=r.result};r.readAsDataURL(file)})}
+
+/* --- dati azienda e logo --- */
+function openCompany(){
+ const co=data.company||{};
+ document.getElementById('modalTitle').textContent='Dati azienda';
+ const f=(n,l,t)=>`<label>${l}<input name="${n}" type="${t||'text'}" placeholder="${l}" value="${esc(co[n]||'')}"></label>`;
+ const logoImg=u=>`<img class="photo-full" style="max-height:120px;object-fit:contain;background:#fff" src="${esc(u)}" alt="Logo"><button type="button" class="ghost" id="rmLogo" style="margin-top:8px;width:100%">Rimuovi logo</button>`;
+ document.getElementById('formArea').innerHTML=`<form id="coForm">
+ <p class="note" style="margin:0">Questi dati compaiono in alto su rapporti, preventivi e dichiarazioni di conformità, e nei messaggi ai clienti.</p>
+ ${f('name','Ragione sociale / nome')}${f('owner','Titolare / responsabile tecnico')}${f('vat','Partita IVA')}${f('address','Indirizzo della sede')}${f('phone','Telefono','tel')}${f('email','Email','email')}${f('reg','Iscrizione CCIAA / Albo imprese artigiane')}
+ <div id="logoBox">${co.logo?logoImg(co.logo):''}</div>
+ <label>Logo (immagine)<input id="logoFile" type="file" accept="image/*"></label>
+ <div class="form-actions"><button type="button" class="ghost" data-act="settings">Indietro</button><button class="primary" type="submit">Salva</button></div></form>`;
+ let logo=co.logo||'';
+ const bindRm=()=>{const rl=document.getElementById('rmLogo');if(rl)rl.onclick=()=>{logo='';document.getElementById('logoBox').innerHTML=''}};
+ bindRm();
+ document.getElementById('logoFile').onchange=async ev=>{
+  const fl=ev.target.files[0];if(!fl)return;
+  try{logo=await compressLogo(fl);document.getElementById('logoBox').innerHTML=logoImg(logo);bindRm()}
+  catch(e){alert('Impossibile caricare il logo. Riprova con un’altra immagine.')}
+ };
+ document.getElementById('coForm').onsubmit=e=>{
+  e.preventDefault();
+  const o=Object.fromEntries(new FormData(e.target).entries());delete o.undefined;
+  if(commit(()=>{data.company={...o,logo}}))openSettings();
+ };
+}
+
+/* --- firma del cliente (dito sullo schermo) --- */
+function openSign(type,id){
+ const it=byId(type,id);if(!it)return;
+ document.getElementById('modalTitle').textContent='Firma del cliente';
+ document.getElementById('formArea').innerHTML=`<p class="note" style="margin:0 0 10px">Fai firmare il cliente con il dito nel riquadro bianco. La firma comparirà nel PDF.</p>
+ <canvas id="sigPad" style="width:100%;height:200px;background:#fff;border-radius:12px;touch-action:none;display:block"></canvas>
+ <div class="form-actions" style="margin-top:12px"><button type="button" class="ghost" id="sigClr">Cancella</button><button type="button" class="primary" id="sigOk">Salva firma</button></div>
+ ${it.signature?'<button type="button" class="danger" id="sigDel" style="margin-top:12px;width:100%">Rimuovi la firma salvata</button>':''}
+ <button type="button" class="ghost" data-act="back:${type}:${id}" style="margin-top:12px;width:100%">Indietro</button>`;
+ const cv=document.getElementById('sigPad'),box=cv.getBoundingClientRect(),S=2;
+ cv.width=Math.max(300,Math.round(box.width*S));cv.height=Math.max(200,Math.round(box.height*S));
+ const g=cv.getContext('2d');
+ const clear=()=>{g.fillStyle='#fff';g.fillRect(0,0,cv.width,cv.height);g.strokeStyle='#111';g.lineWidth=2.4*S;g.lineCap='round';g.lineJoin='round'};
+ clear();
+ let drawing=false,drawn=false,lx=0,ly=0;
+ const pos=ev=>{const r=cv.getBoundingClientRect();return[(ev.clientX-r.left)*cv.width/r.width,(ev.clientY-r.top)*cv.height/r.height]};
+ cv.onpointerdown=ev=>{ev.preventDefault();drawing=true;[lx,ly]=pos(ev);try{cv.setPointerCapture(ev.pointerId)}catch(e){}g.beginPath();g.fillStyle='#111';g.arc(lx,ly,1.2*S,0,7);g.fill();drawn=true};
+ cv.onpointermove=ev=>{if(!drawing)return;ev.preventDefault();const[x,y]=pos(ev);g.beginPath();g.moveTo(lx,ly);g.lineTo(x,y);g.stroke();lx=x;ly=y};
+ const end=()=>{drawing=false};cv.onpointerup=end;cv.onpointercancel=end;
+ cv.addEventListener('touchmove',ev=>ev.preventDefault(),{passive:false});
+ document.getElementById('sigClr').onclick=()=>{clear();drawn=false};
+ document.getElementById('sigOk').onclick=()=>{
+  if(!drawn){alert('Fai prima firmare nel riquadro.');return}
+  const url=cv.toDataURL('image/jpeg',0.7);
+  if(commit(()=>{byId(type,id).signature=url}))openForm(type,id);
+ };
+ const del=document.getElementById('sigDel');
+ if(del)del.onclick=()=>{if(commit(()=>{delete byId(type,id).signature}))openForm(type,id)};
+}
+
+/* --- messaggi al cliente (WhatsApp / email) e promemoria verifiche --- */
+function waLink(phone,text){
+ let p=String(phone||'').trim();const plus=p.startsWith('+');p=p.replace(/\D/g,'');
+ if(!plus){if(p.startsWith('00'))p=p.slice(2);else if(!p.startsWith('39')||p.length<11)p='39'+p}
+ return 'https://wa.me/'+p+'?text='+encodeURIComponent(text);
+}
+function msgFor(type,x){
+ const c=clientOf(x),co=data.company||{};
+ const sig=co.name?'\n'+co.name+(co.phone?' - '+co.phone:''):'';
+ const who=c&&c.name?'Buongiorno '+c.name+',':'Buongiorno,';
+ let subject='',body='';
+ if(type==='plants'){
+  const n=nextCheck(x),d=n?daysTo(n):0;
+  subject='Verifica periodica impianto '+(x.name||'');
+  body=`${who}\nla verifica periodica dell’impianto "${x.name||''}" ${d<0?'è scaduta il':'è in scadenza il'} ${fmtDate(n)}. Se le fa comodo, fissiamo un appuntamento.${sig}`;
+ }else if(type==='jobs'){
+  subject='Rapporto di intervento: '+(x.name||'');
+  body=`${who}\nle invio il rapporto dell’intervento "${x.name||''}"${x.date?' del '+fmtDate(x.date):''}.${sig}`;
+ }else{
+  const t=totals(x.items,x.vat);
+  subject='Preventivo n. '+(x.number||'')+': '+(x.name||'');
+  body=`${who}\nle invio il preventivo n. ${x.number||''} "${x.name||''}" del ${fmtDate(x.date)}, totale ${eur(t.tot)}${x.vat?' IVA inclusa':''}.${sig}`;
+ }
+ return{phone:c&&c.phone,email:c&&c.email,subject,body};
+}
+function sendMsg(kind,type,id){
+ const x=byId(type,id);if(!x)return;
+ const m=msgFor(type,x);
+ if(kind==='wa'){
+  if(!m.phone){alert('Aggiungi il telefono del cliente per usare WhatsApp.');return}
+  window.open(waLink(m.phone,m.body),'_blank');
+ }else{
+  if(!m.email){alert('Aggiungi l’email nella scheda del cliente.');return}
+  location.href='mailto:'+m.email+'?subject='+encodeURIComponent(m.subject)+'&body='+encodeURIComponent(m.body);
+ }
+}
+function extraLinks(type,item){
+ const l=[];if(!item.id)return l;
+ const b=(a,t)=>`<button type="button" class="ghost" data-act="${a}">${t}</button>`;
+ if(type==='jobs'||type==='quotes'){
+  l.push(b(`sig:${type}:${item.id}`,item.signature?'✍ Firma cliente ✓':'✍ Firma cliente'));
+  l.push(b(`wa:${type}:${item.id}`,'💬 WhatsApp'),b(`mail:${type}:${item.id}`,'✉ Email'));
+ }
+ if(type==='plants'&&nextCheck(item))l.push(b(`wa:plants:${item.id}`,'💬 Avvisa il cliente'),b(`mail:plants:${item.id}`,'✉ Avvisa via email'));
+ if(type==='jobs')l.push(b(`dm:${item.id}`,'📄 Dich. di conformità'));
+ return l;
+}
+
+/* --- listino: ricarico e aggiornamento prezzi --- */
+function autoPrice(){
+ const f=document.getElementById('entryForm');if(!f||!f.elements.price||!f.elements.cost||!f.elements.markup)return;
+ const pr=f.elements.price,c=parseFloat(f.elements.cost.value),m=parseFloat(f.elements.markup.value);
+ if(!(c>0)||!isFinite(m))return;
+ if(!pr.value||pr.dataset.auto===pr.value){const v=String(r2(c*(1+m/100)));pr.value=v;pr.dataset.auto=v}
+}
+function initAutoPrice(item){
+ const f=document.getElementById('entryForm');if(!f||!f.elements.price)return;
+ const c=+item.cost,m=parseFloat(item.markup);
+ if(c>0&&isFinite(m)&&Math.abs(r2(c*(1+m/100))-(+item.price))<0.01)f.elements.price.dataset.auto=String(f.elements.price.value);
+}
+function openPriceTools(){
+ document.getElementById('modalTitle').textContent='Ricarico e prezzi';
+ document.getElementById('formArea').innerHTML=`<div style="display:grid;gap:12px">
+ <p class="note" style="margin:0">In ogni articolo puoi indicare il <b>costo di acquisto</b> e il <b>ricarico %</b>: il prezzo di vendita si calcola da solo. Questi strumenti agiscono su tutto il listino (${data.prices.length} articoli).</p>
+ <label>Applica un ricarico a tutto il listino (%)<input id="ptMk" type="number" inputmode="decimal" step="any" min="0" placeholder="es. 30"></label>
+ <p class="note" style="margin:-4px 0 0">Dove il costo non è indicato, l’attuale prezzo viene considerato come costo di acquisto.</p>
+ <button class="primary" id="ptMkGo">Applica ricarico</button>
+ <label>Aumenta o riduci i prezzi (%, negativo per ridurre)<input id="ptUp" type="number" inputmode="decimal" step="any" placeholder="es. 5 oppure -3"></label>
+ <button class="ghost" id="ptUpGo">Aggiorna prezzi</button>
+ <p class="note" style="margin:0">Per aggiornare i prezzi dal listino del fornitore usa <b>⬆ Importa</b>: se l’articolo ha costo e ricarico, il costo viene aggiornato e il prezzo ricalcolato.</p>
+ <button class="ghost" data-act="close">Chiudi</button></div>`;
+ document.getElementById('ptMkGo').onclick=()=>{
+  const m=parseFloat(document.getElementById('ptMk').value);
+  if(!isFinite(m)||m<0){alert('Inserisci un ricarico valido (0 o più).');return}
+  if(!data.prices.length){alert('Il listino è vuoto.');return}
+  if(!confirm(`Applicare un ricarico del ${m}% a ${data.prices.length} articoli? I prezzi di vendita verranno ricalcolati.`))return;
+  if(commit(()=>{data.prices.forEach(a=>{if(!(a.cost>0))a.cost=a.price;a.markup=m;a.price=r2(a.cost*(1+m/100))})})){closeModal();setTab('prices')}
+ };
+ document.getElementById('ptUpGo').onclick=()=>{
+  const p=parseFloat(document.getElementById('ptUp').value);
+  if(!isFinite(p)||p<=-100){alert('Inserisci una percentuale valida.');return}
+  if(!data.prices.length){alert('Il listino è vuoto.');return}
+  if(!confirm(`Modificare del ${p>0?'+':''}${p}% i prezzi di ${data.prices.length} articoli?`))return;
+  const k=1+p/100;
+  if(commit(()=>{data.prices.forEach(a=>{
+   if(a.cost>0){a.cost=r2(a.cost*k);a.price=(a.markup!==''&&a.markup!=null)?r2(a.cost*(1+a.markup/100)):r2(a.price*k)}
+   else a.price=r2(a.price*k);
+  })})){closeModal();setTab('prices')}
+ };
+ modal.classList.add('open');
+}
+
+/* --- dichiarazione di conformità (fac-simile D.M. 37/2008) --- */
+const DM_TIPI=[['a','a) Impianto elettrico (produzione, distribuzione e utilizzazione dell’energia elettrica, protezione dalle scariche atmosferiche, automazione di porte e cancelli)'],['b','b) Impianto radiotelevisivo, antenne, impianti elettronici'],['g','g) Impianto di protezione antincendio'],['x','Altro (specificare nella descrizione dei lavori)']];
+const DM_ALL=['Progetto (ove previsto)','Relazione con le tipologie dei materiali utilizzati','Schema dell’impianto realizzato','Riferimento a dichiarazioni di conformità precedenti o parziali','Copia del certificato di riconoscimento dei requisiti tecnico-professionali'];
+function openDm(id){
+ const j=byId('jobs',id);if(!j)return;
+ const co=data.company||{},c=clientOf(j),p=j.plantId&&byId('plants',j.plantId),dm=j.dm||{};
+ const v=(k,def)=>esc(dm[k]!=null?dm[k]:(def||''));
+ const mat=(j.materials||[]).map(m=>m.desc+(m.qty&&+m.qty!==1?' (x'+String(m.qty).replace('.',',')+')':'')).join('; ');
+ const chk=dm.all||[0,1,2,4];
+ document.getElementById('modalTitle').textContent='Dichiarazione di conformità';
+ document.getElementById('formArea').innerHTML=`<form id="dmForm">
+ <p class="note" style="margin:0">Fac-simile compilabile ai sensi del D.M. 37/2008, art. 7. Prima di consegnarlo verifica che corrisponda al modello richiesto nel tuo caso: non sostituisce la consulenza di un professionista abilitato. Compila prima i <b>Dati azienda</b> (⚙) per avere intestazione e logo.</p>
+ <label>Responsabile tecnico<input name="resp" value="${v('resp',co.owner)}"></label>
+ <label>Iscrizione CCIAA / Albo<input name="reg" value="${v('reg',co.reg)}"></label>
+ <label>Committente<input name="committente" value="${v('committente',c&&c.name)}"></label>
+ <label>Ubicazione dell’impianto<input name="ubic" value="${v('ubic',(p&&p.address)||(c&&c.address))}"></label>
+ <label>Destinazione d’uso dell’edificio<input name="uso" placeholder="es. abitazione, ufficio, capannone" value="${v('uso')}"></label>
+ <label>Tipologia di impianto<select name="tipo">${DM_TIPI.map(([k,l])=>`<option value="${k}"${(dm.tipo||'a')===k?' selected':''}>${esc(l)}</option>`).join('')}</select></label>
+ <label>Lavori eseguiti<textarea name="descr">${esc(dm.descr!=null?dm.descr:(j.detail||j.name||''))}</textarea></label>
+ <label>Materiali impiegati<textarea name="mat">${esc(dm.mat!=null?dm.mat:mat)}</textarea></label>
+ <label>Norme tecniche di riferimento<input name="norme" value="${v('norme','CEI 64-8')}"></label>
+ <label>Luogo<input name="luogo" value="${v('luogo')}"></label>
+ <label>Data<input name="dt" type="date" value="${v('dt',j.date||ymd(new Date()))}"></label>
+ <div><span class="lbl" style="display:block;font-size:13px;color:var(--muted);margin-bottom:6px">Allegati obbligatori</span>${DM_ALL.map((l,i)=>`<label style="display:flex;gap:10px;align-items:center;color:var(--text);margin-bottom:6px"><input type="checkbox" name="all${i}" style="width:auto"${chk.includes(i)?' checked':''}>${esc(l)}</label>`).join('')}</div>
+ <div class="form-actions"><button type="button" class="ghost" data-act="back:jobs:${id}">Indietro</button><button class="primary" type="submit">Genera PDF</button></div></form>`;
+ document.getElementById('dmForm').onsubmit=e=>{
+  e.preventDefault();
+  const fd=new FormData(e.target),o=Object.fromEntries(fd.entries());
+  o.all=DM_ALL.map((_,i)=>i).filter(i=>fd.has('all'+i));
+  DM_ALL.forEach((_,i)=>delete o['all'+i]);
+  if(!commit(()=>{byId('jobs',id).dm=o}))return;
+  printDm(id);
+ };
+}
+function printDm(id){
+ const j=byId('jobs',id),dm=j&&j.dm;if(!dm)return;
+ const co=data.company||{},d=new PdfDoc();
+ d.letterhead(co);
+ d.h1('Dichiarazione di conformità');
+ d.sub('Dichiarazione di conformità dell’impianto alla regola dell’arte (D.M. 22 gennaio 2008, n. 37, art. 7)');
+ d.h2('Impresa installatrice');
+ d.kv([['Ragione sociale',co.name],['Sede',co.address],['Partita IVA',co.vat],['Iscrizione',dm.reg],['Responsabile tecnico',dm.resp]]);
+ d.h2('Committente');d.kv([['Nome',dm.committente]]);
+ const tipo=(DM_TIPI.find(t=>t[0]===dm.tipo)||DM_TIPI[0])[1];
+ d.h2('Impianto');d.kv([['Tipologia',tipo],['Destinazione d’uso',dm.uso],['Ubicazione',dm.ubic]]);
+ d.h2('Lavori eseguiti');d.para(dm.descr||'—');
+ d.h2('Materiali impiegati');d.para(dm.mat||'—');
+ d.h2('Dichiara');
+ d.para(`sotto la propria personale responsabilità, che l’impianto sopra indicato è stato realizzato in modo conforme alla regola dell’arte, secondo quanto previsto dall’art. 6, tenuto conto delle condizioni di esercizio e degli usi cui è destinato l’edificio, avendo in particolare:\n- rispettato il progetto, ove previsto;\n- seguito la normativa tecnica applicabile all’impiego (${dm.norme||'—'});\n- installato componenti e materiali adatti al luogo di installazione, costruiti secondo la regola dell’arte e muniti di marcatura;\n- controllato l’impianto ai fini della sicurezza e della funzionalità, con esito positivo, avendo eseguito le verifiche richieste dalle norme e dalle disposizioni di legge.`);
+ d.h2('Allegati obbligatori');
+ d.para(DM_ALL.map((l,i)=>((dm.all||[]).includes(i)?'[x] ':'[  ] ')+l).join('\n'));
+ d.para('Luogo e data: '+([dm.luogo,fmtDate(dm.dt)].filter(Boolean).join(', ')||'—'));
+ d.sign('Il responsabile tecnico','Il dichiarante');
+ savePdf(d.build(),`dichiarazione-conformita-${safeName(j.name)}.pdf`,'Dichiarazione di conformità');
+}
+
 /* ---------- eventi ---------- */
 document.addEventListener('click',e=>{
  const t=e.target.closest('[data-tab],[data-new],[data-newdate],[data-open],[data-filter],[data-act]');
@@ -1046,10 +1286,16 @@ document.addEventListener('click',e=>{
  else if((t.dataset.act||'').startsWith('checked:'))markChecked(t.dataset.act.slice(8));
  else if((t.dataset.act||'').startsWith('report:'))printReport(t.dataset.act.slice(7));
  else if(act==='impprices')openPriceImport();
+ else if(act==='ptools')openPriceTools();
+ else if(act==='company')openCompany();
+ else if(act.startsWith('sig:')){const [,ty,id]=act.split(':');openSign(ty,id)}
+ else if(act.startsWith('wa:')||act.startsWith('mail:')){const [k,ty,id]=act.split(':');sendMsg(k,ty,id)}
+ else if(act.startsWith('dm:'))openDm(act.slice(3));
+ else if(act.startsWith('back:')){const [,ty,id]=act.split(':');openForm(ty,id)}
  else if(t.dataset.act==='close')closeModal();
  else if(t.dataset.act==='settings')openSettings();
 });
-document.addEventListener('input',e=>{if(e.target.closest&&e.target.closest('.calc'))calcChanged(e.target);if(e.target.classList&&e.target.classList.contains('ln-d'))fillFromListino(e.target);if(e.target.closest&&e.target.closest('#entryForm'))updateTotals();if(e.target.id==='q'){query=e.target.value.trim().toLowerCase();document.getElementById('list').innerHTML=listHtml()}});
+document.addEventListener('input',e=>{if(e.target.closest&&e.target.closest('.calc'))calcChanged(e.target);if(e.target.classList&&e.target.classList.contains('ln-d'))fillFromListino(e.target);if(e.target.closest&&e.target.closest('#entryForm'))updateTotals();if(e.target.name==='cost'||e.target.name==='markup')autoPrice();if(e.target.id==='q'){query=e.target.value.trim().toLowerCase();document.getElementById('list').innerHTML=listHtml()}});
 document.addEventListener('change',e=>{if(e.target.closest&&e.target.closest('.calc'))calcChanged(e.target);if(e.target.id==='mon'&&e.target.value){month=e.target.value;render()}});
 document.getElementById('close').onclick=closeModal;
 document.getElementById('gear').onclick=openSettings;
