@@ -81,7 +81,7 @@ form{display:grid;gap:12px}label{font-size:13px;color:var(--muted);display:grid;
 </nav>
 <div class="modal" id="modal"><div class="sheet"><div class="topline"><h3 id="modalTitle">Nuovo elemento</h3><button class="close" id="close" aria-label="Chiudi">×</button></div><div id="formArea"></div></div></div>
 <script>
-const APP_VERSION='2.5';
+const APP_VERSION='2.6';
 window.addEventListener('error',e=>{if(!window.__errShown){window.__errShown=1;alert('Errore nell’app: '+e.message+' (riga '+e.lineno+')')}});
 const KEY='elettromanager_v1', BK_KEY='elettromanager_lastbackup';
 const TYPES=['clients','plants','jobs','quotes'];
@@ -193,7 +193,7 @@ function render(){
  }else if(tab==='agenda'){renderAgenda()}else if(tab==='calc'){renderCalc()}else{
   const segs=tab==='jobs'?[['all','Tutti'],['todo','Da fare'],['doing','In corso'],['done','Completati']]:tab==='quotes'?[['all','Tutti'],['draft','Bozze'],['sent','Inviati'],['ok','Accettati'],['no','Rifiutati']]:null;
   const seg=segs?`<div class="seg">${segs.map(([k,l])=>`<button data-filter="${k}" class="${filter===k?'on':''}">${l}</button>`).join('')}</div>`:'';
-  app.innerHTML=`<div class="section-head"><h2>${labels[tab]}</h2><button class="primary" data-new="${tab}">＋ Aggiungi</button></div>
+  app.innerHTML=`<div class="section-head"><h2>${labels[tab]}</h2><div style="display:flex;gap:8px">${tab==='prices'?'<button class="ghost" data-act="impprices">⬆ Importa</button>':''}<button class="primary" data-new="${tab}">＋ Aggiungi</button></div></div>
   <input class="search" id="q" type="search" placeholder="Cerca in ${labels[tab].toLowerCase()}…" value="${esc(query)}">${seg}<div class="list" id="list">${listHtml()}</div>`;
  }
 }
@@ -352,6 +352,154 @@ function importBackup(ev){
   }catch(e){alert('File non valido.')}
  };
  r.readAsText(f);
+}
+
+/* ---------- import listino (CSV / Excel / incolla) ---------- */
+function parsePrice(v){
+ let t=String(v==null?'':v).replace(/[€\s ]/g,'').replace(/[^0-9.,\-]/g,'');
+ if(!t)return NaN;
+ const lc=t.lastIndexOf(','),ld=t.lastIndexOf('.');
+ if(lc>=0&&ld>=0){t=lc>ld?t.replace(/\./g,'').replace(',','.'):t.replace(/,/g,'')}
+ else if(lc>=0){t=t.replace(',','.')}
+ else if(ld>=0&&(t.match(/\./g)||[]).length>1){t=t.replace(/\./g,'')}
+ const n=parseFloat(t);return isFinite(n)?n:NaN;
+}
+function parseDelimited(text){
+ text=String(text).replace(/^﻿/,'');
+ const first=text.split(/\r?\n/).find(l=>l.trim())||'';
+ const cnt=c=>(first.match(new RegExp(c==='\t'?'\\t':'\\'+c,'g'))||[]).length;
+ const d=[['\t',cnt('\t')],[';',cnt(';')],[',',cnt(',')]].sort((a,b)=>b[1]-a[1])[0];
+ const delim=d[1]>0?d[0]:';';
+ const rows=[];let row=[],cell='',q=false;
+ for(let i=0;i<text.length;i++){
+  const c=text[i];
+  if(q){if(c==='"'){if(text[i+1]==='"'){cell+='"';i++}else q=false}else cell+=c}
+  else if(c==='"')q=true;
+  else if(c===delim){row.push(cell);cell=''}
+  else if(c==='\n'||c==='\r'){if(c==='\r'&&text[i+1]==='\n')i++;row.push(cell);cell='';rows.push(row);row=[]}
+  else cell+=c;
+ }
+ if(cell!==''||row.length){row.push(cell);rows.push(row)}
+ return rows.filter(r=>r.some(c=>String(c).trim()));
+}
+function rowsToPrices(rows){
+ if(!rows.length)return{items:[],skipped:0};
+ const norm=x=>String(x||'').toLowerCase().replace(/[^a-z0-9àèéìòù]/g,'');
+ const map={name:-1,code:-1,unit:-1,price:-1};
+ const test={name:/^(descrizione|articolo|nome|denominazione|description|prodotto|materiale)/,code:/^(codice|cod|sku|codart|codicearticolo)/,unit:/^(um|u\.?m|unit|unità|unita|udm)/,price:/^(prezzo|costo|importo|listino|price|€|euro|pzo|prz)/};
+ const head=rows[0].map(norm);
+ head.forEach((h,i)=>{for(const k of ['code','unit','price','name']){if(map[k]<0&&test[k].test(h)){map[k]=i;break}}});
+ let start=1;
+ if(map.name<0&&map.price<0){ // senza intestazione: Descrizione; Codice; Unità; Prezzo
+  start=0;
+  const w=rows[0].length;
+  if(w===2){map.name=0;map.price=1}else if(w===3){map.name=0;map.unit=1;map.price=2}else{map.name=0;map.code=1;map.unit=2;map.price=3}
+  if(isNaN(parsePrice(rows[0][map.price]))&&rows.length>1)start=1;
+ }else if(map.name<0){map.name=head.findIndex((h,i)=>i!==map.price&&i!==map.code&&i!==map.unit)}
+ const items=[];let skipped=0;
+ for(let i=start;i<rows.length;i++){
+  const r=rows[i],get=k=>map[k]>=0?String(r[map[k]]==null?'':r[map[k]]).trim():'';
+  const name=get('name'),price=map.price>=0?parsePrice(r[map.price]):NaN;
+  if(!name||isNaN(price)){skipped++;continue}
+  items.push({name,code:get('code'),unit:get('unit'),price:Math.round(price*100)/100});
+ }
+ return{items,skipped};
+}
+// lettura minimale di .xlsx (zip + XML) senza librerie
+async function inflateRaw(bytes){
+ const ds=new DecompressionStream('deflate-raw');
+ const w=ds.writable.getWriter();w.write(bytes);w.close();
+ return new Uint8Array(await new Response(ds.readable).arrayBuffer());
+}
+async function readZip(buf){
+ const u=new Uint8Array(buf),dv=new DataView(buf);
+ let e=-1;for(let i=u.length-22;i>=Math.max(0,u.length-65600);i--){if(dv.getUint32(i,true)===0x06054b50){e=i;break}}
+ if(e<0)throw new Error('zip');
+ const n=dv.getUint16(e+10,true);let p=dv.getUint32(e+16,true);const files={};
+ for(let k=0;k<n;k++){
+  if(dv.getUint32(p,true)!==0x02014b50)throw new Error('zip');
+  const method=dv.getUint16(p+10,true),csize=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),el=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),off=dv.getUint32(p+42,true);
+  const name=new TextDecoder().decode(u.subarray(p+46,p+46+nl));
+  const lnl=dv.getUint16(off+26,true),lel=dv.getUint16(off+28,true),ds=off+30+lnl+lel;
+  files[name]={method,data:u.subarray(ds,ds+csize)};
+  p+=46+nl+el+cl;
+ }
+ const get=async nm=>{const f=files[nm];if(!f)return null;const b=f.method===0?f.data:await inflateRaw(f.data);return new TextDecoder().decode(b)};
+ return{files,get};
+}
+async function xlsxRows(buf){
+ const z=await readZip(buf);
+ const ssX=await z.get('xl/sharedStrings.xml'),strs=[];
+ if(ssX){new DOMParser().parseFromString(ssX,'application/xml').querySelectorAll('si').forEach(si=>{strs.push([...si.querySelectorAll('t')].map(t=>t.textContent).join(''))})}
+ let sheet=await z.get('xl/worksheets/sheet1.xml');
+ if(!sheet){const nm=Object.keys(z.files).filter(k=>/^xl\/worksheets\/sheet\d+\.xml$/.test(k)).sort()[0];if(nm)sheet=await z.get(nm)}
+ if(!sheet)throw new Error('sheet');
+ const doc=new DOMParser().parseFromString(sheet,'application/xml'),rows=[];
+ const colIdx=ref=>{const m=/^([A-Z]+)/.exec(ref||'');if(!m)return 0;let n=0;for(const ch of m[1])n=n*26+ch.charCodeAt(0)-64;return n-1};
+ doc.querySelectorAll('sheetData > row').forEach(r=>{
+  const row=[];let auto=0;
+  r.querySelectorAll(':scope > c').forEach(c=>{
+   const idx=c.getAttribute('r')?colIdx(c.getAttribute('r')):auto;auto=idx+1;
+   const t=c.getAttribute('t'),v=c.querySelector('v');let val='';
+   if(t==='s'&&v)val=strs[+v.textContent]||'';
+   else if(t==='inlineStr')val=[...c.querySelectorAll('t')].map(x=>x.textContent).join('');
+   else if(v)val=v.textContent;
+   row[idx]=val;
+  });
+  for(let i=0;i<row.length;i++)if(row[i]==null)row[i]='';
+  rows.push(row);
+ });
+ return rows.filter(r=>r.some(c=>String(c).trim()));
+}
+function applyPriceImport(items){
+ const key=a=>a.code?'c:'+a.code.trim().toLowerCase():'n:'+(a.name||'').trim().toLowerCase();
+ const idx=new Map();data.prices.forEach(a=>{idx.set(key(a),a);idx.set('n:'+(a.name||'').trim().toLowerCase(),a)});
+ let added=0,updated=0;const next=[];
+ items.forEach(it=>{
+  const ex=idx.get(key(it))||idx.get('n:'+it.name.toLowerCase());
+  if(ex){next.push([ex,it]);updated++}else{next.push([null,it]);added++}
+ });
+ return{added,updated,run:()=>{next.forEach(([ex,it])=>{
+  if(ex){ex.name=it.name;ex.price=it.price;if(it.code)ex.code=it.code;if(it.unit)ex.unit=it.unit}
+  else{const a={id:uid(),name:it.name,code:it.code,unit:it.unit,price:it.price};data.prices.push(a);idx.set(key(a),a);idx.set('n:'+a.name.toLowerCase(),a)}
+ })}};
+}
+function doPriceImport(items,skipped){
+ if(!items.length){alert('Nessun articolo valido trovato. Servono almeno descrizione e prezzo.'+(skipped?` (${skipped} righe scartate)`:''));return}
+ const plan=applyPriceImport(items);
+ if(!confirm(`Importazione listino:\n• ${plan.added} articoli nuovi\n• ${plan.updated} già presenti (prezzo aggiornato)\n${skipped?'• '+skipped+' righe ignorate (senza descrizione o prezzo)\n':''}\nContinuare?`))return;
+ if(commit(plan.run)){closeModal();setTab('prices')}
+}
+function openPriceImport(){
+ document.getElementById('modalTitle').textContent='Importa listino';
+ document.getElementById('formArea').innerHTML=`<div style="display:grid;gap:12px">
+ <p class="note" style="margin:0">Colonne riconosciute dall’intestazione: <b>Descrizione, Codice, Unità, Prezzo</b> (in qualsiasi ordine). Gli articoli con lo stesso codice (o la stessa descrizione) vengono aggiornati, gli altri aggiunti.</p>
+ <label>Da file Excel (.xlsx) o CSV<input type="file" id="plFile" accept=".xlsx,.csv,.txt,.tsv,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
+ <label>Oppure incolla qui le righe copiate da Excel<textarea id="plPaste" rows="5" placeholder="Descrizione&#9;Codice&#9;Unità&#9;Prezzo"></textarea></label>
+ <button class="primary" id="plGo">Importa dal testo incollato</button>
+ <button class="ghost" data-act="close">Annulla</button></div>`;
+ document.getElementById('plFile').onchange=async ev=>{
+  const f=ev.target.files[0];if(!f)return;
+  try{
+   let rows;
+   if(/\.xlsx$/i.test(f.name)){
+    if(typeof DecompressionStream==='undefined'){alert('Questo browser non legge i file Excel: salva il foglio come CSV e importa quello.');return}
+    rows=await xlsxRows(await f.arrayBuffer());
+   }else if(/\.xls$/i.test(f.name)){alert('Il vecchio formato .xls non è supportato: in Excel scegli “Salva con nome” → .xlsx oppure CSV.');return}
+   else{
+    const b=await f.arrayBuffer();let t=new TextDecoder('utf-8').decode(b);
+    if(t.includes('�'))t=new TextDecoder('windows-1252').decode(b);
+    rows=parseDelimited(t);
+   }
+   const r=rowsToPrices(rows);doPriceImport(r.items,r.skipped);
+  }catch(e){alert('Impossibile leggere il file. Prova a salvarlo come CSV.')}
+ };
+ document.getElementById('plGo').onclick=()=>{
+  const t=document.getElementById('plPaste').value;
+  if(!t.trim()){alert('Incolla prima le righe del listino.');return}
+  const r=rowsToPrices(parseDelimited(t));doPriceImport(r.items,r.skipped);
+ };
+ modal.classList.add('open');
 }
 
 /* ---------- voci (preventivi e materiali) ---------- */
@@ -752,6 +900,35 @@ const CALCS=[
   return h;
  },
  note:'Calcolo con resistività prudente (rame 0,0225 · alluminio 0,036 Ω·mm²/m) e reattanza 0,08 mΩ/m. Portate indicative per 3 conduttori caricati, valide anche per 2 (a favore di sicurezza). Per EPR sono disponibili le pose B1, B2, C in rame. Verifica sempre su CEI-UNEL 35024/1 per un progetto.'},
+{id:'icc',title:'Corrente di cortocircuito (trifase)',
+ fields:[['V','Tensione concatenata (V)','n','400'],['src','Sorgente a monte','s','trafo',[['trafo','Trasformatore (kVA + ucc %)'],['icc','Icc nota a monte (kA)'],['mva','Potenza di cortocircuito rete (MVA)']],1],['val','Valore (kVA, kA o MVA)','n',''],['ucc','ucc % (solo trasformatore)','n','4'],['L','Lunghezza cavo (m, 0 = a monte)','n',''],['S','Sezione cavo (mm²)','s','16',SECT.map(s=>[s,cf(s)+' mm²'])],['mat','Conduttore','s','cu',[['cu','Rame'],['al','Alluminio']]]],
+ run:v=>{
+  const V=cn(v.V),val=cn(v.val),ucc=cn(v.ucc),S=cn(v.S),Lraw=cn(v.L),L=isFinite(Lraw)&&Lraw>0?Lraw:0;
+  if(!(V>0&&val>0))return cneed('Inserisci tensione e dati della sorgente (potenza del trasformatore, Icc a monte o MVA).');
+  let Zs;
+  if(v.src==='trafo'){if(!(ucc>0))return cneed('Inserisci la tensione di cortocircuito ucc % del trasformatore (di solito 4–6 %).');Zs=ucc/100*V*V/(val*1000)}
+  else if(v.src==='icc')Zs=V/(Math.sqrt(3)*val*1000);
+  else Zs=V*V/(val*1e6);
+  const Rs=0.1*Zs,Xs=Math.sqrt(1-0.01)*Zs;
+  const rho20=v.mat==='al'?0.029:0.018;
+  const Rc=L>0?rho20*L/S:0,Xc=L>0?XCAB*L:0;
+  const ik=(R,X)=>V/(Math.sqrt(3)*Math.sqrt(R*R+X*X));
+  const kp=(R,X)=>{const k=1.02+0.98*Math.exp(-3*R/X);return k*Math.SQRT2};
+  const PDI=[3,4.5,6,10,15,20,25,36,50,70,100];
+  const pdi=k=>PDI.find(p=>p>=k)||Math.ceil(k);
+  const I0=ik(Rs,Xs)/1000,I1=ik(Rs+Rc,Xs+Xc)/1000;
+  let h=crow(L>0?'Icc trifase a fine cavo':'Icc trifase nel punto',`${cf(I1)} kA`,'big');
+  h+=crow('Potere di interruzione minimo',`≥ ${cf(pdi(I1))} kA`);
+  h+=crow('Valore di picco Ip',`${cf(I1*kp(Rs+Rc,Xs+Xc),1)} kA`);
+  if(L>0){
+   h+=crow('Icc trifase a monte del cavo',`${cf(I0)} kA`);
+   const U0=V/Math.sqrt(3),Imin=0.8*U0*S/(1.5*rho20*2*L)/1000;
+   h+=crow('Icc minima a fine linea (fase–neutro)',`${cf(Imin)} kA`);
+   h+=`<div class="cnote">La protezione deve intervenire con questa corrente minima entro i tempi di norma (verifica la soglia magnetica dell’interruttore).</div>`;
+  }
+  return h;
+ },
+ note:'Calcolo semplificato: impedenza della sorgente e del cavo (R a 20 °C, X 0,08 mΩ/m), guasto trifase franco, motori esclusi. L’Icc minima usa il metodo convenzionale (0,8·U₀, resistività +50 %, neutro di pari sezione). Per quadri e progetti verifica con CEI EN 60909 e CEI 64-8.'},
 {id:'vd',title:'Caduta di tensione su un cavo',
  fields:[['sys','Sistema','s','tri',SYS3],['V','Tensione (V)','n','400'],['I','Corrente (A)','n',''],['cos','cos φ (non per c.c.)','n','0.9'],['L','Lunghezza (m, solo andata)','n',''],['S','Sezione (mm²)','s','2.5',SECT.map(s=>[s,cf(s)+' mm²'])],['mat','Conduttore','s','cu',[['cu','Rame'],['al','Alluminio']]]],
  run:v=>{
@@ -868,6 +1045,7 @@ document.addEventListener('click',e=>{
  else if((t.dataset.act||'').startsWith('ics:'))exportIcs(t.dataset.act.slice(4));
  else if((t.dataset.act||'').startsWith('checked:'))markChecked(t.dataset.act.slice(8));
  else if((t.dataset.act||'').startsWith('report:'))printReport(t.dataset.act.slice(7));
+ else if(act==='impprices')openPriceImport();
  else if(t.dataset.act==='close')closeModal();
  else if(t.dataset.act==='settings')openSettings();
 });
