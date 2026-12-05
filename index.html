@@ -81,7 +81,7 @@ form{display:grid;gap:12px}label{font-size:13px;color:var(--muted);display:grid;
 </nav>
 <div class="modal" id="modal"><div class="sheet"><div class="topline"><h3 id="modalTitle">Nuovo elemento</h3><button class="close" id="close" aria-label="Chiudi">×</button></div><div id="formArea"></div></div></div>
 <script>
-const APP_VERSION='2.7';
+const APP_VERSION='2.8';
 window.addEventListener('error',e=>{if(!window.__errShown){window.__errShown=1;alert('Errore nell’app: '+e.message+' (riga '+e.lineno+')')}});
 const KEY='elettromanager_v1', BK_KEY='elettromanager_lastbackup';
 const TYPES=['clients','plants','jobs','quotes'];
@@ -112,12 +112,13 @@ function normalize(d){
  if(!Array.isArray(d.prices))d.prices=[];
  d.prices.forEach(x=>{x.id=x.id||uid();x.price=+x.price||0;x.cost=+x.cost||0;x.markup=(x.markup===''||x.markup==null||!isFinite(+x.markup))?'':+x.markup});
  if(!d.company||typeof d.company!=='object'||Array.isArray(d.company))d.company={};
+ if(!d.settings||typeof d.settings!=='object'||Array.isArray(d.settings))d.settings={};
  return d;
 }
 function load(){let d=null;try{d=JSON.parse(localStorage.getItem(KEY))}catch(e){}return normalize(d)}
 let data=load(), tab='home', query='', filter='all';
-function save(){
- try{localStorage.setItem(KEY,JSON.stringify(data));return true}
+function save(skipDirty){
+ try{localStorage.setItem(KEY,JSON.stringify(data));if(!skipDirty)cloudMarkDirty();return true}
  catch(e){alert('Spazio insufficiente per salvare i dati. Prova con una foto più piccola o esegui un backup e libera spazio.');return false}
 }
 function commit(mutator){
@@ -167,6 +168,8 @@ function listHtml(){
 function backupWarning(){
  const total=data.clients.length+data.plants.length+data.jobs.length+data.quotes.length;
  if(!total)return'';
+ const cm=metaLoad();
+ if(cloudLoad().session&&cm.lastSync&&Date.now()-cm.lastSync<7*864e5&&!cm.conflict)return'';
  const last=+localStorage.getItem(BK_KEY)||0;
  if(Date.now()-last<30*864e5)return'';
  return `<div class="warn"><span>${last?'Ultimo backup oltre 30 giorni fa.':'Non hai ancora fatto un backup.'} I dati sono solo su questo dispositivo.</span><button class="primary" data-act="settings">Backup</button></div>`;
@@ -176,7 +179,7 @@ function render(){
  if(tab==='home'){
   const due=data.plants.filter(p=>{const n=nextCheck(p);return n&&daysTo(n)<=30}).sort((a,b)=>nextCheck(a).localeCompare(nextCheck(b)));
   const open=data.jobs.filter(j=>j.status!=='done').sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999')).slice(0,5);
-  app.innerHTML=`${backupWarning()}<div class="welcome"><h2>Buon lavoro! 👋</h2><p>Organizza clienti, impianti e interventi in un unico posto.</p></div>
+  app.innerHTML=`${cloudWarning()}${backupWarning()}<div class="welcome"><h2>Buon lavoro! 👋</h2><p>Organizza clienti, impianti e interventi in un unico posto.</p></div>
   <div class="stats">${TYPES.map(t=>`<button class="stat" data-tab="${t}"><strong>${data[t].length}</strong><span>${labels[t]}</span></button>`).join('')}</div>
   ${due.length?`<div class="section-head"><h3>Verifiche in scadenza</h3></div><div class="list">${due.map(x=>itemHtml('plants',x)).join('')}</div>`:''}
   <div class="section-head"><h3>Interventi da fare</h3></div>
@@ -328,6 +331,7 @@ function openSettings(){
  <p class="note" style="margin:0">Ultimo backup: <b>${last?new Date(last).toLocaleString('it-IT'):'mai'}</b></p>
  <p class="note" style="margin:0">Versione app: ${APP_VERSION}</p>
  <button class="ghost" data-act="company">🏢 Dati azienda e logo</button>
+ <button class="ghost" data-act="cloud">☁ Account e cloud (sincronizzazione, promemoria)</button>
  <button class="primary" id="expBtn">⬇ Esporta backup</button>
  <label>Ripristina da file di backup<input type="file" id="impFile" accept="application/json,.json"></label>
  <button class="ghost" data-act="close">Chiudi</button></div>`;
@@ -1265,6 +1269,179 @@ function printDm(id){
  savePdf(d.build(),`dichiarazione-conformita-${safeName(j.name)}.pdf`,'Dichiarazione di conformità');
 }
 
+/* ---------- v2.8: account, sincronizzazione cloud (Supabase) e promemoria automatici ---------- */
+const CLOUD_KEY='elettromanager_cloud', CMETA_KEY='elettromanager_cloudmeta';
+const cloudLoad=()=>{try{return JSON.parse(localStorage.getItem(CLOUD_KEY))||{}}catch(e){return{}}};
+const cloudSaveCfg=c=>{try{localStorage.setItem(CLOUD_KEY,JSON.stringify(c))}catch(e){}};
+const metaLoad=()=>{try{return JSON.parse(localStorage.getItem(CMETA_KEY))||{}}catch(e){return{}}};
+const metaSave=m=>{try{localStorage.setItem(CMETA_KEY,JSON.stringify(m))}catch(e){}};
+const cleanUrl=u=>String(u||'').trim().replace(/\/+$/,'').replace(/\/(rest|auth)\/v1$/,'');
+const localCount=()=>data.clients.length+data.plants.length+data.jobs.length+data.quotes.length+data.prices.length;
+
+async function sb(path,{method='GET',body,auth=true,headers={}}={}){
+ const c=cloudLoad();if(!c.url||!c.key)throw new Error('Cloud non configurato');
+ const h={apikey:c.key,'Content-Type':'application/json',...headers};
+ h.Authorization='Bearer '+(auth?await cloudToken():c.key);
+ const r=await fetch(c.url+path,{method,headers:h,body:body?JSON.stringify(body):undefined});
+ const txt=await r.text();let j=null;try{j=txt?JSON.parse(txt):null}catch(e){}
+ if(!r.ok){const e=new Error((j&&(j.msg||j.message||j.error_description||j.error))||('Errore '+r.status));e.status=r.status;throw e}
+ return j;
+}
+function setSession(j){
+ const c=cloudLoad(),old=c.session||{};
+ c.session={access_token:j.access_token,refresh_token:j.refresh_token,expires_at:j.expires_at||Math.floor(Date.now()/1000)+(j.expires_in||3600),user_id:(j.user&&j.user.id)||old.user_id,email:(j.user&&j.user.email)||old.email};
+ cloudSaveCfg(c);
+}
+async function cloudToken(){
+ const s=cloudLoad().session;if(!s)throw new Error('Accesso richiesto');
+ if(s.expires_at*1000-Date.now()>60000)return s.access_token;
+ const j=await sb('/auth/v1/token?grant_type=refresh_token',{method:'POST',auth:false,body:{refresh_token:s.refresh_token}});
+ setSession(j);return cloudLoad().session.access_token;
+}
+async function cloudAuth(mode,email,pw){
+ const j=await sb(mode==='up'?'/auth/v1/signup':'/auth/v1/token?grant_type=password',{method:'POST',auth:false,body:{email,password:pw}});
+ if(!j||!j.access_token)return'confirm';
+ setSession(j);
+ const m=metaLoad(),uid=cloudLoad().session.user_id;
+ if(m.uid!==uid)metaSave({uid});
+ return'ok';
+}
+
+/* promemoria: l'app prepara un elenco leggero che la funzione server legge ogni giorno */
+function buildReminders(){
+ const r=(data.settings&&data.settings.remind)||{},co=data.company||{};
+ const items=data.plants.map(p=>{
+  const due=nextCheck(p),c=clientOf(p);
+  return due&&c&&c.email?{id:p.id,plant:p.name||'',client:c.name||'',email:c.email,due,address:p.address||''}:null;
+ }).filter(Boolean);
+ return{enabled:!!r.enabled,days:(Array.isArray(r.days)&&r.days.length?r.days:[30,7]),copy:!!r.copy,company:{name:co.name||'',phone:co.phone||'',email:co.email||''},items};
+}
+
+/* sincronizzazione: l'ultima modifica vince; se due dispositivi hanno modificato, si sceglie */
+let syncing=false,cloudTimer=null;
+function cloudMarkDirty(){const m=metaLoad();m.dirty=true;metaSave(m);cloudSchedule()}
+function cloudSchedule(){
+ if(!cloudLoad().session)return;
+ clearTimeout(cloudTimer);
+ cloudTimer=setTimeout(()=>{cloudSync({auto:true}).catch(()=>{})},4000);
+}
+async function cloudPush(){
+ const c=cloudLoad();
+ const r=await sb('/rest/v1/backups?on_conflict=user_id',{method:'POST',body:{user_id:c.session.user_id,data:data,reminders:buildReminders(),device:String(navigator.userAgent).slice(0,80)},headers:{Prefer:'resolution=merge-duplicates,return=representation'}});
+ const m=metaLoad();m.dirty=false;m.conflict=false;m.remoteStamp=r&&r[0]&&r[0].updated_at;m.lastSync=Date.now();m.uid=c.session.user_id;metaSave(m);
+}
+function applyRemote(remote){
+ const old=data;data=normalize(remote.data);
+ if(!save(true)){data=old;return false}
+ const m=metaLoad();m.dirty=false;m.conflict=false;m.remoteStamp=remote.updated_at;m.lastSync=Date.now();metaSave(m);
+ render();return true;
+}
+async function cloudSync(opts={}){
+ const c=cloudLoad();if(!c.session||syncing)return{status:'off'};
+ syncing=true;
+ try{
+  const rows=await sb(`/rest/v1/backups?select=data,updated_at&user_id=eq.${c.session.user_id}`);
+  const remote=rows&&rows[0],m=metaLoad();
+  if(!remote){await cloudPush();return{status:'pushed'}}
+  const dirty=m.dirty||(!m.remoteStamp&&localCount()>0);
+  if(remote.updated_at===m.remoteStamp){
+   if(dirty||opts.force){await cloudPush();return{status:'pushed'}}
+   m.lastSync=Date.now();metaSave(m);return{status:'ok'};
+  }
+  // il cloud è stato modificato da un altro dispositivo
+  if(!dirty){
+   if(opts.auto&&modal.classList.contains('open'))return{status:'deferred'};
+   return{status:applyRemote(remote)?'pulled':'error'};
+  }
+  if(opts.auto){m.conflict=true;metaSave(m);return{status:'conflict'}}
+  const useCloud=confirm(`Le modifiche sono diverse sul cloud e su questo dispositivo.\n\nOK = usa i dati del cloud (le modifiche fatte qui dopo l’ultima sincronizzazione andranno perse)\nAnnulla = tieni i dati di questo dispositivo e sovrascrivi il cloud`);
+  if(useCloud)return{status:applyRemote(remote)?'pulled':'error'};
+  await cloudPush();return{status:'pushed'};
+ }finally{syncing=false}
+}
+function cloudWarning(){
+ if(!cloudLoad().session||!metaLoad().conflict)return'';
+ return `<div class="warn"><span>Sincronizzazione ferma: i dati sono cambiati sia qui sia sul cloud. Scegli quali tenere.</span><button class="primary" data-act="cloud">Risolvi</button></div>`;
+}
+const SYNC_MSG={pushed:'Dati caricati sul cloud.',pulled:'Dati aggiornati dal cloud.',ok:'Già sincronizzato.',error:'Aggiornamento non riuscito.',off:'Accedi prima al tuo account.',deferred:'Riprova tra poco.'};
+
+/* schermata account e cloud */
+function openCloud(){
+ const c=cloudLoad(),m=metaLoad(),rs=(data.settings&&data.settings.remind)||{};
+ document.getElementById('modalTitle').textContent='Account e cloud';
+ const area=document.getElementById('formArea');
+ const back=`<button type="button" class="ghost" data-act="settings">Indietro</button>`;
+ if(!c.url||!c.key){
+  area.innerHTML=`<form id="cfForm"><p class="note" style="margin:0">Il cloud usa un tuo progetto gratuito su Supabase: la guida passo-passo è nel file SETUP-CLOUD.md del repository. Incolla qui i due dati che trovi in Project Settings → API.</p>
+  <label>Project URL<input name="url" placeholder="https://xxxx.supabase.co" required></label>
+  <label>Chiave anon / publishable<input name="key" placeholder="eyJ…" required></label>
+  <div class="form-actions">${back}<button class="primary" type="submit">Salva</button></div></form>`;
+  document.getElementById('cfForm').onsubmit=e=>{
+   e.preventDefault();const o=Object.fromEntries(new FormData(e.target).entries());
+   const url=cleanUrl(o.url);
+   if(!/^https:\/\/.+\..+/.test(url)){alert('L’indirizzo del progetto non sembra valido (deve iniziare con https://).');return}
+   cloudSaveCfg({url,key:String(o.key).trim()});openCloud();
+  };
+  return modal.classList.add('open');
+ }
+ if(!c.session){
+  area.innerHTML=`<form id="lgForm"><p class="note" style="margin:0">Collegato a <b>${esc(c.url)}</b>. Accedi, o crea l’account se è la prima volta. Usa la stessa email e password su ogni dispositivo.</p>
+  <label>Email<input name="email" type="email" autocomplete="username" required></label>
+  <label>Password (almeno 6 caratteri)<input name="pw" type="password" autocomplete="current-password" minlength="6" required></label>
+  <div class="form-actions"><button class="primary" type="submit">Accedi</button><button type="button" class="ghost" id="signUp">Crea account</button></div>
+  <div class="form-actions">${back}<button type="button" class="ghost" id="cfReset">Cambia collegamento</button></div></form>`;
+  const go=async mode=>{
+   const f=document.getElementById('lgForm');if(!f.reportValidity())return;
+   const o=Object.fromEntries(new FormData(f).entries());
+   try{
+    const r=await cloudAuth(mode,o.email.trim(),o.pw);
+    if(r==='confirm'){alert('Ti abbiamo inviato una email di conferma: aprila, poi torna qui e premi Accedi.');return}
+    const s=await cloudSync({force:false});
+    if(s.status==='pulled')alert('Account collegato: dati scaricati dal cloud.');
+    openCloud();
+   }catch(e){alert((mode==='up'?'Registrazione':'Accesso')+' non riuscito: '+e.message)}
+  };
+  document.getElementById('lgForm').onsubmit=e=>{e.preventDefault();go('in')};
+  document.getElementById('signUp').onclick=()=>go('up');
+  document.getElementById('cfReset').onclick=()=>{if(confirm('Rimuovere il collegamento al progetto cloud su questo dispositivo? I dati restano qui e sul cloud.')){localStorage.removeItem(CLOUD_KEY);openCloud()}};
+  return modal.classList.add('open');
+ }
+ const withEmail=buildReminders().items.length;
+ const days=(rs.days||[30,7]).join(',');
+ area.innerHTML=`<div style="display:grid;gap:12px">
+ <p class="note" style="margin:0">Account: <b>${esc(c.session.email||'')}</b><br>Ultima sincronizzazione: <b>${m.lastSync?new Date(m.lastSync).toLocaleString('it-IT'):'mai'}</b> · ${m.conflict?'<b style="color:var(--red)">da risolvere</b>':m.dirty?'modifiche in attesa di invio':'tutto sincronizzato'}</p>
+ <button class="primary" id="csync">🔄 Sincronizza ora</button>
+ <form id="rmForm" style="border-top:1px solid var(--line);padding-top:14px">
+  <h3 style="margin:0">Promemoria automatici ai clienti</h3>
+  <p class="note" style="margin:0">Ogni mattina il sistema invia una email al cliente quando si avvicina la verifica di un suo impianto. Serve l’email nella scheda del cliente (impianti pronti ora: <b>${withEmail}</b>). Per WhatsApp l’invio resta manuale con il pulsante nella scheda impianto.</p>
+  <label style="display:flex;gap:10px;align-items:center;color:var(--text)"><input type="checkbox" name="enabled" style="width:auto"${rs.enabled?' checked':''}>Attiva i promemoria via email</label>
+  <label>Quando avvisare<select name="days">${[['30,7','30 giorni e 7 giorni prima'],['30','30 giorni prima'],['15','15 giorni prima'],['7','7 giorni prima']].map(([k,l])=>`<option value="${k}"${days===k?' selected':''}>${l}</option>`).join('')}</select></label>
+  <label style="display:flex;gap:10px;align-items:center;color:var(--text)"><input type="checkbox" name="copy" style="width:auto"${rs.copy?' checked':''}>Invia una copia a me (email dei Dati azienda)</label>
+  <p class="note" style="margin:0">Se il cliente non risponde il messaggio parte comunque una volta per scadenza; dopo la scadenza ne parte uno solo di sollecito.</p>
+  <button class="primary" type="submit">Salva promemoria</button>
+ </form>
+ <div class="form-actions">${back}<button type="button" class="ghost" id="clogout">Esci dall’account</button></div></div>`;
+ document.getElementById('csync').onclick=async()=>{
+  try{const r=await cloudSync({force:true});alert(SYNC_MSG[r.status]||'Fatto.')}
+  catch(e){alert('Sincronizzazione non riuscita: '+e.message)}
+  openCloud();
+ };
+ document.getElementById('rmForm').onsubmit=async e=>{
+  e.preventDefault();const fd=new FormData(e.target);
+  if(!commit(()=>{data.settings={...(data.settings||{}),remind:{enabled:fd.has('enabled'),days:String(fd.get('days')).split(',').map(Number),copy:fd.has('copy')}}}))return;
+  try{await cloudSync({force:true});alert('Promemoria salvati.')}
+  catch(err){alert('Salvato su questo dispositivo, ma non ancora inviato al cloud: '+err.message)}
+  openCloud();
+ };
+ document.getElementById('clogout').onclick=()=>{
+  if(!confirm('Uscire dall’account? I dati restano su questo dispositivo e sul cloud.'))return;
+  const x=cloudLoad();delete x.session;cloudSaveCfg(x);openCloud();
+ };
+ modal.classList.add('open');
+}
+window.addEventListener('online',()=>{if(metaLoad().dirty)cloudSchedule()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&cloudLoad().session)cloudSync({auto:true}).then(r=>{if(r&&(r.status==='pulled'||r.status==='conflict'))render()}).catch(()=>{})});
+
 /* ---------- eventi ---------- */
 document.addEventListener('click',e=>{
  const t=e.target.closest('[data-tab],[data-new],[data-newdate],[data-open],[data-filter],[data-act]');
@@ -1288,6 +1465,7 @@ document.addEventListener('click',e=>{
  else if(act==='impprices')openPriceImport();
  else if(act==='ptools')openPriceTools();
  else if(act==='company')openCompany();
+ else if(act==='cloud')openCloud();
  else if(act.startsWith('sig:')){const [,ty,id]=act.split(':');openSign(ty,id)}
  else if(act.startsWith('wa:')||act.startsWith('mail:')){const [k,ty,id]=act.split(':');sendMsg(k,ty,id)}
  else if(act.startsWith('dm:'))openDm(act.slice(3));
@@ -1301,6 +1479,7 @@ document.getElementById('close').onclick=closeModal;
 document.getElementById('gear').onclick=openSettings;
 modal.addEventListener('click',e=>{if(e.target===modal)closeModal()});
 render();
+if(cloudLoad().session)cloudSync({auto:true}).then(r=>{if(r&&(r.status==='pulled'||r.status==='conflict'))render()}).catch(()=>{});
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 if('serviceWorker' in navigator){const hadSW=!!navigator.serviceWorker.controller;let reloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(hadSW&&!reloaded){reloaded=true;location.reload()}});window.addEventListener('load',async()=>{try{const reg=await navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'});await reg.update()}catch(e){console.log('Aggiornamento offline non disponibile',e)}})}
 </script>
