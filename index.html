@@ -44,6 +44,9 @@ form{display:grid;gap:12px}label{font-size:13px;color:var(--muted);display:grid;
 .note{font-size:12px;color:var(--muted);line-height:1.5;margin-top:18px}
 .warn{background:#2b2410;border:1px solid #6b5a14;color:var(--yellow);border-radius:12px;padding:12px 14px;font-size:13px;margin-bottom:16px;display:flex;justify-content:space-between;gap:10px;align-items:center}
 .warn button{flex:none}
+.duerow{display:flex;gap:8px;align-items:stretch}.duerow .item{flex:1;min-width:0;width:auto}
+.wabtn{flex:none;width:64px;background:var(--panel);border:1px solid var(--line);border-radius:13px;color:var(--text);font-size:20px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:6px 4px}.wabtn span{font-size:11px;font-weight:700;color:var(--yellow)}.wabtn.off{opacity:.45}
+.b-notified{color:var(--green)}
 .b-late{color:var(--red)}.b-soon{color:var(--yellow)}.b-draft{color:var(--muted)}
 .ln{display:grid;grid-template-columns:1fr 62px 76px 40px;gap:6px;margin-bottom:6px}.ln input{padding:10px 8px}.ln .ln-x{padding:0;font-size:20px}
 .lines-box>.lbl{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}.lines-total{margin-top:10px;font-size:13px;color:var(--muted);line-height:1.6}.lines-total b{color:var(--text)}
@@ -81,7 +84,7 @@ form{display:grid;gap:12px}label{font-size:13px;color:var(--muted);display:grid;
 </nav>
 <div class="modal" id="modal"><div class="sheet"><div class="topline"><h3 id="modalTitle">Nuovo elemento</h3><button class="close" id="close" aria-label="Chiudi">×</button></div><div id="formArea"></div></div></div>
 <script>
-const APP_VERSION='2.8';
+const APP_VERSION='2.9';
 window.addEventListener('error',e=>{if(!window.__errShown){window.__errShown=1;alert('Errore nell’app: '+e.message+' (riga '+e.lineno+')')}});
 const KEY='elettromanager_v1', BK_KEY='elettromanager_lastbackup';
 const TYPES=['clients','plants','jobs','quotes'];
@@ -135,6 +138,11 @@ const addMonths=(iso,m)=>{const d=new Date(iso+'T12:00:00'),day=d.getDate();d.se
 const nextCheck=p=>p.lastCheck&&+p.checkEvery?addMonths(p.lastCheck,+p.checkEvery):'';
 const daysTo=iso=>{const t=new Date();t.setHours(0,0,0,0);return Math.round((new Date(iso+'T00:00:00')-t)/864e5)};
 function dueBadge(p){const n=nextCheck(p);if(!n)return'';const d=daysTo(n);if(d<0)return '<span class="badge b-late">Verifica scaduta</span>';if(d<=30)return `<span class="badge b-soon">Verifica tra ${d} g</span>`;return''}
+/* v2.9: cliente già avvisato per questa scadenza (si azzera da solo quando la verifica viene rifatta) */
+const wasNotified=p=>{const n=nextCheck(p);return !!(n&&p.notifiedFor===n&&p.notifiedAt)};
+const noticeBadge=p=>wasNotified(p)?`<span class="badge b-notified">Avvisato ${fmtDate(p.notifiedAt).slice(0,5)}</span>`:'';
+let dueDays=30;
+const DUE_OPTS=[30,60,90];
 
 /* ---------- render ---------- */
 const app=document.getElementById('app'),modal=document.getElementById('modal');
@@ -148,7 +156,7 @@ function itemHtml(type,x){
  if(type==='quotes')sub=[x.number,fmtDate(x.date),clientName(x),eur(totals(x.items,x.vat).tot)].filter(Boolean).join(' · ');
  if(type==='prices')sub=[eur(x.price)+(x.unit?' / '+x.unit:''),x.code,x.cost>0&&x.price>0?'costo '+eur(x.cost)+' · +'+Math.round((x.price/x.cost-1)*100)+'%':''].filter(Boolean).join(' · ');
  const thumb=type==='plants'&&x.photo?`<img class="thumb" src="${esc(x.photo)}" alt="">`:'';
- const title=esc(x.name||'Senza titolo')+(type==='jobs'?badge(x.status):type==='plants'?dueBadge(x):type==='quotes'?qbadge(x.status):'');
+ const title=esc(x.name||'Senza titolo')+(type==='jobs'?badge(x.status):type==='plants'?dueBadge(x)+noticeBadge(x):type==='quotes'?qbadge(x.status):'');
  return `<button class="item" data-open="${type}:${x.id}">${thumb}<div class="body"><strong>${title}</strong><small>${esc(sub)||'&nbsp;'}</small></div><span class="chev">›</span></button>`;
 }
 function searchText(type,x){return [x.name,x.phone,x.address,x.detail,x.kind,x.brand,x.model,x.serial,x.code,clientName(x),plantName(x),x.number,(x.items||[]).map(i=>i.desc).join(' '),(x.materials||[]).map(i=>i.desc).join(' ')].join(' ').toLowerCase()}
@@ -165,6 +173,20 @@ function listHtml(){
  if(!arr.length)return `<div class="empty">${data[tab].length?'Nessun risultato.':'Ancora nessun elemento.<br>Aggiungi il primo con il pulsante qui sopra.'}</div>`;
  return arr.map(x=>itemHtml(tab,x)).join('');
 }
+/* riga dell'elenco scadenze: scheda impianto + tasto WhatsApp con un tocco */
+function dueRow(p){
+ const c=clientOf(p),can=!!(c&&c.phone);
+ const lbl=wasNotified(p)?'Riavvisa':'Avvisa';
+ return `<div class="duerow">${itemHtml('plants',p)}<button type="button" class="wabtn${can?'':' off'}" data-act="wa:plants:${p.id}" aria-label="${lbl} il cliente su WhatsApp">💬<span>${lbl}</span></button></div>`;
+}
+function dueSectionHtml(){
+ if(!data.plants.some(p=>nextCheck(p)))return'';
+ const due=data.plants.filter(p=>{const n=nextCheck(p);return n&&daysTo(n)<=dueDays}).sort((a,b)=>nextCheck(a).localeCompare(nextCheck(b)));
+ const seg=`<div class="seg">${DUE_OPTS.map(n=>`<button data-act="dd:${n}" class="${dueDays===n?'on':''}">${n} giorni</button>`).join('')}</div>`;
+ const todo=due.filter(p=>!wasNotified(p)).length;
+ return `<div class="section-head"><h3>Verifiche in scadenza</h3></div>${seg}
+ ${due.length?`<p class="note" style="margin:0 0 10px">${due.length} impiant${due.length===1?'o':'i'}${todo?`, ${todo} da avvisare`:', tutti avvisati'}.</p><div class="list">${due.map(dueRow).join('')}</div>`:`<div class="empty">Nessuna verifica nei prossimi ${dueDays} giorni.</div>`}`;
+}
 function backupWarning(){
  const total=data.clients.length+data.plants.length+data.jobs.length+data.quotes.length;
  if(!total)return'';
@@ -177,11 +199,10 @@ function backupWarning(){
 function render(){
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));
  if(tab==='home'){
-  const due=data.plants.filter(p=>{const n=nextCheck(p);return n&&daysTo(n)<=30}).sort((a,b)=>nextCheck(a).localeCompare(nextCheck(b)));
   const open=data.jobs.filter(j=>j.status!=='done').sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999')).slice(0,5);
   app.innerHTML=`${cloudWarning()}${backupWarning()}<div class="welcome"><h2>Buon lavoro! 👋</h2><p>Organizza clienti, impianti e interventi in un unico posto.</p></div>
   <div class="stats">${TYPES.map(t=>`<button class="stat" data-tab="${t}"><strong>${data[t].length}</strong><span>${labels[t]}</span></button>`).join('')}</div>
-  ${due.length?`<div class="section-head"><h3>Verifiche in scadenza</h3></div><div class="list">${due.map(x=>itemHtml('plants',x)).join('')}</div>`:''}
+  ${dueSectionHtml()}
   <div class="section-head"><h3>Interventi da fare</h3></div>
   <div class="list">${open.length?open.map(x=>itemHtml('jobs',x)).join(''):'<div class="empty">Nessun intervento in sospeso.</div>'}</div>
   <div class="section-head"><h3>Accesso rapido</h3></div><div class="quick">
@@ -1149,11 +1170,19 @@ function msgFor(type,x){
 function sendMsg(kind,type,id){
  const x=byId(type,id);if(!x)return;
  const m=msgFor(type,x);
+ // per gli impianti si ricorda a chi è stato mandato l'avviso, legato alla scadenza corrente
+ const markSent=()=>{
+  if(type!=='plants')return;
+  const n=nextCheck(x);if(!n)return;
+  if(commit(()=>{const p=byId('plants',id);p.notifiedAt=ymd(new Date());p.notifiedFor=n}))render();
+ };
  if(kind==='wa'){
   if(!m.phone){alert('Aggiungi il telefono del cliente per usare WhatsApp.');return}
   window.open(waLink(m.phone,m.body),'_blank');
+  markSent();
  }else{
   if(!m.email){alert('Aggiungi l’email nella scheda del cliente.');return}
+  markSent();
   location.href='mailto:'+m.email+'?subject='+encodeURIComponent(m.subject)+'&body='+encodeURIComponent(m.body);
  }
 }
@@ -1164,7 +1193,11 @@ function extraLinks(type,item){
   l.push(b(`sig:${type}:${item.id}`,item.signature?'✍ Firma cliente ✓':'✍ Firma cliente'));
   l.push(b(`wa:${type}:${item.id}`,'💬 WhatsApp'),b(`mail:${type}:${item.id}`,'✉ Email'));
  }
- if(type==='plants'&&nextCheck(item))l.push(b(`wa:plants:${item.id}`,'💬 Avvisa il cliente'),b(`mail:plants:${item.id}`,'✉ Avvisa via email'));
+ if(type==='plants'&&nextCheck(item)){
+  const re=wasNotified(item);
+  l.push(b(`wa:plants:${item.id}`,re?'💬 Riavvisa il cliente':'💬 Avvisa il cliente'),b(`mail:plants:${item.id}`,re?'✉ Riavvisa via email':'✉ Avvisa via email'));
+  if(re)l.push(`<span class="note" style="margin:0;align-self:center">Cliente avvisato il ${fmtDate(item.notifiedAt)}</span>`);
+ }
  if(type==='jobs')l.push(b(`dm:${item.id}`,'📄 Dich. di conformità'));
  return l;
 }
@@ -1457,6 +1490,7 @@ document.addEventListener('click',e=>{
  else if(act.startsWith('jics:'))exportJobIcs(act.slice(5));
  else if(act.startsWith('qprint:'))printQuote(act.slice(7));
  else if(act.startsWith('q2job:'))q2job(act.slice(6));
+ else if(act.startsWith('dd:')){dueDays=+act.slice(3)||30;render()}
  else if(act.startsWith('wk:')){const n=+act.slice(3);weekStart=n===0?mondayOf(new Date()):addDays(weekStart,7*n);render()}
  else if(act==='monprint')printMonthly();
  else if((t.dataset.act||'').startsWith('ics:'))exportIcs(t.dataset.act.slice(4));
