@@ -84,7 +84,7 @@ form{display:grid;gap:12px}label{font-size:13px;color:var(--muted);display:grid;
 </nav>
 <div class="modal" id="modal"><div class="sheet"><div class="topline"><h3 id="modalTitle">Nuovo elemento</h3><button class="close" id="close" aria-label="Chiudi">×</button></div><div id="formArea"></div></div></div>
 <script>
-const APP_VERSION='2.10';
+const APP_VERSION='2.11';
 window.addEventListener('error',e=>{if(!window.__errShown){window.__errShown=1;alert('Errore nell’app: '+e.message+' (riga '+e.lineno+')')}});
 const KEY='elettromanager_v1', BK_KEY='elettromanager_lastbackup';
 const TYPES=['clients','plants','jobs','quotes'];
@@ -200,7 +200,7 @@ function render(){
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));
  if(tab==='home'){
   const open=data.jobs.filter(j=>j.status!=='done').sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999')).slice(0,5);
-  app.innerHTML=`${cloudWarning()}${backupWarning()}<div class="welcome"><h2>Buon lavoro! 👋</h2><p>Organizza clienti, impianti e interventi in un unico posto.</p></div>
+  app.innerHTML=`${cloudWarning()}${backupWarning()}${planBar()}<div class="welcome"><h2>Buon lavoro! 👋</h2><p>Organizza clienti, impianti e interventi in un unico posto.</p></div>
   <div class="stats">${TYPES.map(t=>`<button class="stat" data-tab="${t}"><strong>${data[t].length}</strong><span>${labels[t]}</span></button>`).join('')}</div>
   ${dueSectionHtml()}
   <div class="section-head"><h3>Interventi da fare</h3></div>
@@ -218,7 +218,7 @@ function render(){
  }else if(tab==='agenda'){renderAgenda()}else if(tab==='calc'){renderCalc()}else{
   const segs=tab==='jobs'?[['all','Tutti'],['todo','Da fare'],['doing','In corso'],['done','Completati']]:tab==='quotes'?[['all','Tutti'],['draft','Bozze'],['sent','Inviati'],['ok','Accettati'],['no','Rifiutati']]:null;
   const seg=segs?`<div class="seg">${segs.map(([k,l])=>`<button data-filter="${k}" class="${filter===k?'on':''}">${l}</button>`).join('')}</div>`:'';
-  app.innerHTML=`<div class="section-head"><h2>${labels[tab]}</h2><div style="display:flex;gap:8px">${tab==='prices'?'<button class="ghost" data-act="ptools">％ Ricarico</button><button class="ghost" data-act="impprices">⬆ Importa</button>':''}<button class="primary" data-new="${tab}">＋ Aggiungi</button></div></div>
+  app.innerHTML=`<div class="section-head"><h2>${labels[tab]}</h2><div style="display:flex;gap:8px">${tab==='prices'?`<button class="ghost" data-act="ptools">％ Ricarico${isPro()?'':' 🔒'}</button><button class="ghost" data-act="impprices">⬆ Importa${isPro()?'':' 🔒'}</button>`:''}<button class="primary" data-new="${tab}">＋ Aggiungi</button></div></div>
   <input class="search" id="q" type="search" placeholder="Cerca in ${labels[tab].toLowerCase()}…" value="${esc(query)}">${seg}<div class="list" id="list">${listHtml()}</div>`;
  }
 }
@@ -284,6 +284,7 @@ function linksHtml(type,item){
 }
 let pendingPhoto; // undefined = invariata, null = rimossa, stringa = nuova
 function openForm(type,id,preset){
+ if(type==='clients'&&!id&&!isPro()&&data.clients.length>=FREE_CLIENTS){openPlan('Hai raggiunto il limite di '+FREE_CLIENTS+' clienti del piano Gratis.');return}
  const c=CONFIGS[type],item=id?{...byId(type,id)}:{...(preset||{})};
  pendingPhoto=undefined;
  document.getElementById('modalTitle').textContent=(id?'Modifica ':'Nuovo ')+c.title+(item.number?' n. '+item.number:'');
@@ -352,7 +353,8 @@ function openSettings(){
  <p class="note" style="margin:0">I dati vivono solo su questo dispositivo: se cancelli i dati del browser o disinstalli l’app, si perdono. Esporta un backup ogni tanto e conservalo in iCloud, Drive o email.</p>
  <p class="note" style="margin:0">Ultimo backup: <b>${last?new Date(last).toLocaleString('it-IT'):'mai'}</b></p>
  <p class="note" style="margin:0">Versione app: ${APP_VERSION}</p>
- <button class="ghost" data-act="company">🏢 Dati azienda e logo</button>
+ <button class="ghost" data-act="plan">⭐ Il tuo piano: ${isPro()?'Pro':'Gratis'}</button>
+ <button class="ghost" data-act="company">🏢 Dati azienda e logo${isPro()?'':' 🔒'}</button>
  <button class="ghost" data-act="cloud">☁ Account e cloud (sincronizzazione, promemoria)</button>
  <button class="primary" id="expBtn">⬇ Esporta backup</button>
  <label>Ripristina da file di backup<input type="file" id="impFile" accept="application/json,.json"></label>
@@ -362,7 +364,7 @@ function openSettings(){
  <button class="ghost" data-act="close">Chiudi</button></div>`;
  document.getElementById('expBtn').onclick=exportBackup;
  document.getElementById('impFile').onchange=importBackup;
- document.getElementById('csvBtn').onclick=()=>exportCsv(document.getElementById('csvType').value);
+ document.getElementById('csvBtn').onclick=()=>{if(requirePro('Esportazione in Excel (CSV)'))exportCsv(document.getElementById('csvType').value)};
  if(document.getElementById('safeBtn'))document.getElementById('safeBtn').onclick=restoreSafety;
  modal.classList.add('open');
 }
@@ -1445,6 +1447,7 @@ async function cloudSync(opts={}){
  const c=cloudLoad();if(!c.session||syncing)return{status:'off'};
  syncing=true;
  try{
+  if(!(await refreshPlan(false)))return{status:'free'};
   const rows=await sb(`/rest/v1/backups?select=data,updated_at&user_id=eq.${c.session.user_id}`);
   const remote=rows&&rows[0],m=metaLoad();
   if(!remote){await cloudPush();return{status:'pushed'}}
@@ -1478,7 +1481,7 @@ function cloudWarning(){
  if(m.lastError)return `<div class="warn"><span>☁ ${esc(m.lastError.msg)}</span><button class="primary" data-act="syncnow">Riprova</button></div>`;
  return'';
 }
-const SYNC_MSG={pushed:'Dati caricati sul cloud.',pulled:'Dati aggiornati dal cloud.',ok:'Già sincronizzato.',error:'Aggiornamento non riuscito.',off:'Accedi prima al tuo account.',deferred:'Riprova tra poco.'};
+const SYNC_MSG={free:'La sincronizzazione cloud è inclusa nel piano Pro.',pushed:'Dati caricati sul cloud.',pulled:'Dati aggiornati dal cloud.',ok:'Già sincronizzato.',error:'Aggiornamento non riuscito.',off:'Accedi prima al tuo account.',deferred:'Riprova tra poco.'};
 
 /* schermata account e cloud */
 function openCloud(){
@@ -1513,6 +1516,7 @@ function openCloud(){
     if(r==='confirm'){alert('Ti abbiamo inviato una email di conferma: aprila, poi torna qui e premi Accedi.');return}
     const s=await cloudSync({force:false});
     if(s.status==='pulled')alert('Account collegato: dati scaricati dal cloud.');
+    if(s.status==='free')alert('Accesso riuscito. Il tuo account è sul piano Gratis: la sincronizzazione cloud si attiva con il piano Pro.');
     openCloud();
    }catch(e){alert((mode==='up'?'Registrazione':'Accesso')+' non riuscito: '+e.message)}
   };
@@ -1524,7 +1528,7 @@ function openCloud(){
  const withEmail=buildReminders().items.length;
  const days=(rs.days||[30,7]).join(',');
  area.innerHTML=`<div style="display:grid;gap:12px">
- <p class="note" style="margin:0">Account: <b>${esc(c.session.email||'')}</b><br>Ultima sincronizzazione: <b>${m.lastSync?new Date(m.lastSync).toLocaleString('it-IT'):'mai'}</b> · ${m.conflict?'<b style="color:var(--red)">da risolvere</b>':m.dirty?'modifiche in attesa di invio':'tutto sincronizzato'}${m.lastError?`<br><b style="color:var(--red)">Ultimo errore:</b> ${esc(m.lastError.msg)} <small>(${new Date(m.lastError.ts).toLocaleString('it-IT')})</small>`:''}</p>
+ <p class="note" style="margin:0">Account: <b>${esc(c.session.email||'')}</b> · Piano <b>${isPro()?'Pro':'Gratis'}</b><br>Ultima sincronizzazione: <b>${m.lastSync?new Date(m.lastSync).toLocaleString('it-IT'):'mai'}</b> · ${m.conflict?'<b style="color:var(--red)">da risolvere</b>':m.dirty?'modifiche in attesa di invio':'tutto sincronizzato'}${m.lastError?`<br><b style="color:var(--red)">Ultimo errore:</b> ${esc(m.lastError.msg)} <small>(${new Date(m.lastError.ts).toLocaleString('it-IT')})</small>`:''}</p>
  <button class="primary" id="csync">🔄 Sincronizza ora</button>
  <form id="rmForm" style="border-top:1px solid var(--line);padding-top:14px">
   <h3 style="margin:0">Promemoria automatici ai clienti</h3>
@@ -1557,6 +1561,62 @@ function openCloud(){
 window.addEventListener('online',()=>{if(metaLoad().dirty||metaLoad().lastError){retryN=0;cloudSchedule()}});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&cloudLoad().session)cloudSync({auto:true}).then(r=>{if(r&&(r.status==='pulled'||r.status==='conflict'))render()}).catch(()=>{})});
 
+/* ---------- v2.11: piani Gratis e Pro ---------- */
+const PLAN_KEY='elettromanager_plan', FREE_CLIENTS=10, PRO_MAIL='francescopio_volpe@hotmail.it';
+const planLoad=()=>{try{return JSON.parse(localStorage.getItem(PLAN_KEY))||{}}catch(e){return{}}};
+function isPro(){
+ const c=cloudLoad(),p=planLoad();
+ if(!c.session||p.uid!==c.session.user_id||p.plan!=='pro')return false;
+ return !p.until||new Date(p.until).getTime()>Date.now();
+}
+/* legge il piano dell'account da Supabase (tabella plans); in caso di errore di rete resta il piano già noto */
+async function refreshPlan(force){
+ const c=cloudLoad();if(!c.session)return false;
+ const p=planLoad();
+ if(!force&&p.uid===c.session.user_id&&Date.now()-(p.checked||0)<10*60000)return isPro();
+ try{
+  const rows=await sb(`/rest/v1/plans?select=plan,valid_until&user_id=eq.${c.session.user_id}`);
+  const r=rows&&rows[0];
+  try{localStorage.setItem(PLAN_KEY,JSON.stringify({uid:c.session.user_id,plan:r&&r.plan==='pro'?'pro':'free',until:(r&&r.valid_until)||null,checked:Date.now()}))}catch(e){}
+ }catch(e){
+  if(force)throw new Error(friendlySyncError(e).msg);
+ }
+ return isPro();
+}
+function requirePro(feature){
+ if(isPro())return true;
+ openPlan('«'+feature+'» è una funzione del piano Pro.');
+ return false;
+}
+const FREE_FEATS=['Fino a '+FREE_CLIENTS+' clienti','Impianti, interventi e agenda','Rapporti e preventivi in PDF semplici','Calcoli elettrici','Backup manuale su file'];
+const PRO_FEATS=['Clienti illimitati','Sincronizzazione cloud su più dispositivi','Dati azienda, logo e firma del cliente','Dichiarazione di conformità','Listino: importazione e ricarico','Invio da WhatsApp e email','Esportazione in Excel (CSV)'];
+function planBar(){
+ if(isPro())return'';
+ return `<div class="warn"><span>Piano Gratis · clienti ${data.clients.length}/${FREE_CLIENTS}</span><button class="primary" data-act="plan">Scopri Pro</button></div>`;
+}
+function openPlan(msg){
+ const c=cloudLoad(),pro=isPro(),p=planLoad();
+ document.getElementById('modalTitle').textContent='Il tuo piano';
+ const mail=`mailto:${PRO_MAIL}?subject=${encodeURIComponent('ElettroManager Pro')}&body=${encodeURIComponent('Vorrei attivare il piano Pro.'+(c.session&&c.session.email?'\nEmail del mio account: '+c.session.email:'')+'\n')}`;
+ const li=(arr,ok)=>arr.map(t=>`<span>${ok?'<b style="color:var(--green)">✓</b>':'<b style="color:var(--muted)">–</b>'} ${esc(t)}</span>`).join('');
+ document.getElementById('formArea').innerHTML=`<div style="display:grid;gap:12px">
+  ${msg?`<div class="warn" style="margin:0"><span>${esc(msg)}</span></div>`:''}
+  <p style="margin:0;font-size:22px;font-weight:800">${pro?'⭐ Piano Pro':'Piano Gratis'}</p>
+  ${pro?`<p class="note" style="margin:0">${p.until?'Attivo fino al <b>'+new Date(p.until).toLocaleDateString('it-IT')+'</b>.':'Attivo, senza scadenza.'} Account: <b>${esc((c.session&&c.session.email)||'')}</b></p>`
+       :`<p class="note" style="margin:0">Clienti usati: <b>${data.clients.length} su ${FREE_CLIENTS}</b>. I dati che hai già restano tuoi anche se superi il limite.</p>`}
+  <div class="related"><b>${pro?'Incluso nel tuo piano':'Con il piano Gratis'}</b>${li(pro?FREE_FEATS.slice(1).concat(PRO_FEATS):FREE_FEATS,true)}</div>
+  ${pro?'':`<div class="related"><b>In più con Pro</b>${li(PRO_FEATS,true)}</div>
+  <a class="primary" href="${mail}" style="display:block;text-align:center;text-decoration:none">Passa a Pro · €9/mese oppure €90/anno</a>
+  ${c.session?'<button class="ghost" id="planRefresh">🔄 Ho già Pro: aggiorna lo stato</button>':'<button class="ghost" data-act="cloud">Ho già Pro: accedi al mio account</button>'}`}
+  <button class="ghost" data-act="close">Chiudi</button></div>`;
+ const rb=document.getElementById('planRefresh');
+ if(rb)rb.onclick=async()=>{
+  try{await refreshPlan(true);openPlan(isPro()?'Piano Pro attivo. Grazie!':'Il tuo account risulta ancora sul piano Gratis. Se hai già pagato, contattaci.');render()}
+  catch(e){alert('Non riesco a controllare il piano: '+e.message)}
+ };
+ modal.classList.add('open');
+}
+
 /* ---------- eventi ---------- */
 document.addEventListener('click',e=>{
  const t=e.target.closest('[data-tab],[data-new],[data-newdate],[data-open],[data-filter],[data-act]');
@@ -1578,14 +1638,15 @@ document.addEventListener('click',e=>{
  else if((t.dataset.act||'').startsWith('ics:'))exportIcs(t.dataset.act.slice(4));
  else if((t.dataset.act||'').startsWith('checked:'))markChecked(t.dataset.act.slice(8));
  else if((t.dataset.act||'').startsWith('report:'))printReport(t.dataset.act.slice(7));
- else if(act==='impprices')openPriceImport();
- else if(act==='ptools')openPriceTools();
- else if(act==='company')openCompany();
+ else if(act==='plan')openPlan();
+ else if(act==='impprices'){if(requirePro('Importazione del listino'))openPriceImport()}
+ else if(act==='ptools'){if(requirePro('Ricarico del listino'))openPriceTools()}
+ else if(act==='company'){if(requirePro('Dati azienda e logo'))openCompany()}
  else if(act==='cloud')openCloud();
  else if(act==='syncnow')syncNow();
- else if(act.startsWith('sig:')){const [,ty,id]=act.split(':');openSign(ty,id)}
- else if(act.startsWith('wa:')||act.startsWith('mail:')){const [k,ty,id]=act.split(':');sendMsg(k,ty,id)}
- else if(act.startsWith('dm:'))openDm(act.slice(3));
+ else if(act.startsWith('sig:')){if(requirePro('Firma del cliente')){const [,ty,id]=act.split(':');openSign(ty,id)}}
+ else if(act.startsWith('wa:')||act.startsWith('mail:')){if(requirePro('Invio da WhatsApp e email')){const [k,ty,id]=act.split(':');sendMsg(k,ty,id)}}
+ else if(act.startsWith('dm:')){if(requirePro('Dichiarazione di conformità'))openDm(act.slice(3))}
  else if(act.startsWith('back:')){const [,ty,id]=act.split(':');openForm(ty,id)}
  else if(t.dataset.act==='close')closeModal();
  else if(t.dataset.act==='settings')openSettings();
