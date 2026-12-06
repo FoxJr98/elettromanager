@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ElettroManager – Clienti, impianti e verifiche in tasca</title>
+<meta name="description" content="L'app per elettricisti e manutentori: clienti, impianti, scadenze delle verifiche, rapporti e preventivi in PDF, calcoli elettrici. Funziona anche senza internet.">
+<meta name="theme-color" content="#101010">
+<style>
+:root{--bg:#101010;--panel:#1b1b1b;--panel2:#242424;--yellow:#facc15;--text:#f7f7f7;--muted:#a7a7a7;--line:#333;--green:#4ade80}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;touch-action:manipulation}
+a{color:inherit}
+.wrap{max-width:980px;margin:auto;padding:0 18px}
+header{display:flex;justify-content:space-between;align-items:center;padding:16px 0}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px;text-decoration:none}
+.logo{width:36px;height:36px;border-radius:11px;background:var(--yellow);color:#111;display:grid;place-items:center;font-size:21px;font-weight:900}
+.btn{display:inline-block;background:var(--yellow);color:#111;border:0;border-radius:13px;padding:13px 20px;font-weight:800;font-size:16px;text-decoration:none;text-align:center}
+.btn.ghost{background:transparent;color:var(--text);border:1px solid #555}
+.btn.sm{padding:9px 14px;font-size:14px}
+.hero{padding:34px 0 26px;text-align:center}
+.hero h1{font-size:clamp(30px,7.5vw,50px);line-height:1.1;margin:0 0 14px;letter-spacing:-.02em}
+.hero h1 em{font-style:normal;color:var(--yellow)}
+.hero p{color:var(--muted);font-size:clamp(16px,4vw,19px);max-width:620px;margin:0 auto 22px}
+.cta{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.hint{font-size:13px;color:var(--muted);margin-top:12px}
+section{padding:34px 0}
+h2{font-size:clamp(24px,5.5vw,34px);line-height:1.2;margin:0 0 8px;text-align:center}
+.sub{color:var(--muted);text-align:center;margin:0 auto 26px;max-width:560px}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px}
+.card b.ic{display:block;font-size:26px;margin-bottom:8px}
+.card h3{margin:0 0 5px;font-size:17px}
+.card p{margin:0;color:var(--muted);font-size:14.5px}
+.steps{counter-reset:s;display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
+.step{background:var(--panel2);border-radius:18px;padding:18px 18px 18px 64px;position:relative}
+.step:before{counter-increment:s;content:counter(s);position:absolute;left:16px;top:16px;width:34px;height:34px;border-radius:50%;background:var(--yellow);color:#111;font-weight:900;display:grid;place-items:center}
+.step h3{margin:0 0 4px;font-size:16px}.step p{margin:0;color:var(--muted);font-size:14.5px}
+.plans{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));align-items:stretch}
+.plan{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:22px;display:flex;flex-direction:column}
+.plan.pro{border:2px solid var(--yellow);background:linear-gradient(180deg,#2a2410,var(--panel) 55%)}
+.tag{align-self:flex-start;background:var(--yellow);color:#111;font-size:12px;font-weight:800;border-radius:99px;padding:3px 10px;margin-bottom:8px}
+.plan h3{margin:0;font-size:20px}
+.price{font-size:40px;font-weight:900;margin:8px 0 0;letter-spacing:-.02em}
+.price small{font-size:15px;font-weight:500;color:var(--muted)}
+.alt{color:var(--muted);font-size:14px;margin:0 0 14px}
+.plan ul{list-style:none;padding:0;margin:0 0 20px;display:grid;gap:9px;font-size:15px;flex:1}
+.plan li{padding-left:26px;position:relative}
+.plan li:before{content:"✓";position:absolute;left:0;color:var(--green);font-weight:900}
+.plan li.no{color:var(--muted)}.plan li.no:before{content:"–";color:#666}
+.note{font-size:12.5px;color:var(--muted);text-align:center;margin:16px auto 0;max-width:640px}
+details{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:10px}
+summary{cursor:pointer;font-weight:700}
+details p{color:var(--muted);margin:10px 0 0;font-size:15px}
+.final{text-align:center;background:var(--panel2);border-radius:24px;padding:34px 20px;margin:20px 0 34px}
+.final h2{margin-bottom:8px}.final p{color:var(--muted);margin:0 0 18px}
+footer{border-top:1px solid var(--line);padding:22px 0 34px;color:var(--muted);font-size:13px;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+ <a class="brand" href="#top"><span class="logo">⚡</span>ElettroManager</a>
+ <a class="btn sm" href="index.html">Apri l’app</a>
+</header>
+
+<main id="top">
+<div class="hero">
+ <h1>Clienti, impianti e verifiche, <em>sempre in tasca</em></h1>
+ <p>L’app pensata per elettricisti e manutentori: niente più fogli sparsi, scadenze dimenticate o preventivi rifatti a mano. Si installa sul telefono e funziona anche senza internet.</p>
+ <div class="cta">
+  <a class="btn" href="index.html">Prova gratis</a>
+  <a class="btn ghost" href="#prezzi">Vedi i prezzi</a>
+ </div>
+ <p class="hint">Nessuna registrazione per iniziare · Si installa dal browser, senza store</p>
+</div>
+
+<section id="funzioni">
+ <h2>Tutto quello che serve in cantiere</h2>
+ <p class="sub">Dalla scheda del cliente al PDF da consegnare, senza passare dal computer.</p>
+ <div class="grid">
+  <div class="card"><b class="ic">👥</b><h3>Clienti e impianti</h3><p>Anagrafica, indirizzi e storico di ogni impianto, con marca, modello e matricola.</p></div>
+  <div class="card"><b class="ic">⏰</b><h3>Scadenze delle verifiche</h3><p>Vedi subito cosa scade nei prossimi 30, 60 o 90 giorni e avvisa il cliente su WhatsApp con un tocco.</p></div>
+  <div class="card"><b class="ic">🛠</b><h3>Interventi e agenda</h3><p>Pianifica i lavori, annota i materiali usati e guarda la settimana e il riepilogo del mese.</p></div>
+  <div class="card"><b class="ic">📄</b><h3>Rapporti e preventivi in PDF</h3><p>Documenti professionali con il tuo logo e i dati dell’azienda, firma del cliente e invio da WhatsApp o email.</p></div>
+  <div class="card"><b class="ic">📋</b><h3>Dichiarazione di conformità</h3><p>La modulistica italiana compilata in pochi minuti, pronta da stampare o inviare.</p></div>
+  <div class="card"><b class="ic">▦</b><h3>Listino materiali</h3><p>Importa il listino da CSV o Excel, imposta il ricarico e usa i prezzi direttamente nei preventivi.</p></div>
+  <div class="card"><b class="ic">⚙</b><h3>Calcoli elettrici</h3><p>Sezione del cavo, conversione kVA/kW, corrente di cortocircuito e altri calcoli da professionista.</p></div>
+  <div class="card"><b class="ic">☁</b><h3>Cloud e backup</h3><p>Sincronizza telefono e tablet, esporta i dati in Excel e torna indietro con la copia di sicurezza.</p></div>
+ </div>
+</section>
+
+<section>
+ <h2>Come funziona</h2>
+ <p class="sub">Si parte in un minuto.</p>
+ <div class="steps">
+  <div class="step"><h3>Apri e installa</h3><p>Apri l’app dal browser e aggiungila alla schermata Home: da quel momento si usa come una normale app.</p></div>
+  <div class="step"><h3>Inserisci i tuoi dati</h3><p>Aggiungi clienti e impianti, oppure importa il listino che hai già.</p></div>
+  <div class="step"><h3>Lavora e consegna</h3><p>Registra l’intervento, fai firmare il cliente e invia il PDF. Le scadenze si calcolano da sole.</p></div>
+ </div>
+</section>
+
+<section id="prezzi">
+ <h2>Prezzi semplici</h2>
+ <p class="sub">Inizia gratis. Passa a Pro quando l’app diventa il tuo strumento di lavoro quotidiano.</p>
+ <div class="plans">
+  <div class="plan">
+   <h3>Gratis</h3>
+   <div class="price">€0</div>
+   <p class="alt">Per provarla con calma</p>
+   <ul>
+    <li>Fino a 10 clienti</li>
+    <li>Impianti, interventi e agenda</li>
+    <li>Calcoli elettrici</li>
+    <li>Backup manuale su file</li>
+    <li class="no">Sincronizzazione cloud</li>
+    <li class="no">Logo, firma e documenti professionali</li>
+   </ul>
+   <a class="btn ghost" href="index.html">Inizia gratis</a>
+  </div>
+  <div class="plan pro">
+   <span class="tag">Consigliato</span>
+   <h3>Pro</h3>
+   <div class="price">€9 <small>/ mese</small></div>
+   <p class="alt">oppure €90 all’anno (2 mesi in regalo)</p>
+   <ul>
+    <li>Clienti e impianti illimitati</li>
+    <li>Cloud: stessi dati su telefono e tablet</li>
+    <li>Rapporti e preventivi in PDF con logo e firma</li>
+    <li>Dichiarazione di conformità</li>
+    <li>Listino con importazione e ricarico</li>
+    <li>Avvisi di scadenza su WhatsApp</li>
+    <li>Esportazione in Excel e copia di sicurezza</li>
+   </ul>
+   <a class="btn" href="mailto:TUA-EMAIL@esempio.it?subject=Richiesta%20ElettroManager%20Pro">Richiedi Pro</a>
+  </div>
+ </div>
+ <p class="note">Prezzi IVA esclusa. Nessun vincolo: puoi disdire quando vuoi e i tuoi dati restano tuoi, esportabili in qualsiasi momento.</p>
+</section>
+
+<section>
+ <h2>Domande frequenti</h2>
+ <p class="sub">&nbsp;</p>
+ <details><summary>Serve scaricare qualcosa dallo store?</summary><p>No. È un’app web: la apri dal browser e la aggiungi alla schermata Home di iPhone o Android. Si aggiorna da sola.</p></details>
+ <details><summary>Funziona senza internet?</summary><p>Sì. I dati sono salvati sul tuo dispositivo, quindi puoi lavorare anche in cantina o in zone senza segnale. Con il piano Pro si sincronizzano appena torna la connessione.</p></details>
+ <details><summary>I miei dati sono al sicuro?</summary><p>Restano sul tuo dispositivo e, con Pro, in un archivio cloud personale protetto da account. Puoi esportare un backup quando vuoi e c’è una copia di sicurezza automatica prima di ogni ripristino.</p></details>
+ <details><summary>Posso usarla su più dispositivi?</summary><p>Con il piano Pro sì: accedi con la stessa email e ritrovi clienti, impianti e interventi su telefono e tablet.</p></details>
+ <details><summary>Cosa succede se smetto di pagare?</summary><p>Non perdi nulla: i dati restano sul dispositivo e puoi esportarli in Excel. Torni al piano gratuito.</p></details>
+</section>
+
+<div class="final">
+ <h2>Metti ordine nel lavoro, da oggi</h2>
+ <p>Provala gratis: ti bastano un minuto e il tuo telefono.</p>
+ <a class="btn" href="index.html">Apri ElettroManager</a>
+</div>
+</main>
+
+<footer>© ElettroManager · Fatto per chi lavora sugli impianti</footer>
+</div>
+</body>
+</html>
