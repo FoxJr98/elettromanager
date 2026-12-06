@@ -84,7 +84,7 @@ form{display:grid;gap:12px}label{font-size:13px;color:var(--muted);display:grid;
 </nav>
 <div class="modal" id="modal"><div class="sheet"><div class="topline"><h3 id="modalTitle">Nuovo elemento</h3><button class="close" id="close" aria-label="Chiudi">×</button></div><div id="formArea"></div></div></div>
 <script>
-const APP_VERSION='2.9.1';
+const APP_VERSION='2.10';
 window.addEventListener('error',e=>{if(!window.__errShown){window.__errShown=1;alert('Errore nell’app: '+e.message+' (riga '+e.lineno+')')}});
 const KEY='elettromanager_v1', BK_KEY='elettromanager_lastbackup';
 const TYPES=['clients','plants','jobs','quotes'];
@@ -138,7 +138,7 @@ const addMonths=(iso,m)=>{const d=new Date(iso+'T12:00:00'),day=d.getDate();d.se
 const nextCheck=p=>p.lastCheck&&+p.checkEvery?addMonths(p.lastCheck,+p.checkEvery):'';
 const daysTo=iso=>{const t=new Date();t.setHours(0,0,0,0);return Math.round((new Date(iso+'T00:00:00')-t)/864e5)};
 function dueBadge(p){const n=nextCheck(p);if(!n)return'';const d=daysTo(n);if(d<0)return '<span class="badge b-late">Verifica scaduta</span>';if(d<=30)return `<span class="badge b-soon">Verifica tra ${d} g</span>`;return''}
-/* v2.9.1: cliente già avvisato per questa scadenza (si azzera da solo quando la verifica viene rifatta) */
+/* v2.9: cliente già avvisato per questa scadenza (si azzera da solo quando la verifica viene rifatta) */
 const wasNotified=p=>{const n=nextCheck(p);return !!(n&&p.notifiedFor===n&&p.notifiedAt)};
 const noticeBadge=p=>wasNotified(p)?`<span class="badge b-notified">Avvisato ${fmtDate(p.notifiedAt).slice(0,5)}</span>`:'';
 let dueDays=30;
@@ -346,6 +346,7 @@ function closeModal(){modal.classList.remove('open')}
 /* ---------- backup ---------- */
 function openSettings(){
  const last=+localStorage.getItem(BK_KEY);
+ let sv=null;try{sv=JSON.parse(localStorage.getItem(SAFE_KEY))}catch(e){}
  document.getElementById('modalTitle').textContent='Backup e dati';
  document.getElementById('formArea').innerHTML=`<div style="display:grid;gap:12px">
  <p class="note" style="margin:0">I dati vivono solo su questo dispositivo: se cancelli i dati del browser o disinstalli l’app, si perdono. Esporta un backup ogni tanto e conservalo in iCloud, Drive o email.</p>
@@ -355,9 +356,14 @@ function openSettings(){
  <button class="ghost" data-act="cloud">☁ Account e cloud (sincronizzazione, promemoria)</button>
  <button class="primary" id="expBtn">⬇ Esporta backup</button>
  <label>Ripristina da file di backup<input type="file" id="impFile" accept="application/json,.json"></label>
+ ${sv&&sv.data?`<p class="note" style="margin:0">Copia di sicurezza automatica del <b>${new Date(sv.ts).toLocaleString('it-IT')}</b> (${esc(sv.reason||'')}). Ti permette di tornare indietro dopo un ripristino o un aggiornamento dal cloud.</p><button class="ghost" id="safeBtn">↩ Torna alla copia di sicurezza</button>`:''}
+ <label>Esporta un elenco in Excel (CSV)<select id="csvType"><option value="clients">Clienti</option><option value="plants">Impianti</option><option value="jobs">Interventi</option><option value="quotes">Preventivi</option><option value="prices">Listino materiali</option></select></label>
+ <button class="ghost" id="csvBtn">⬇ Esporta CSV</button>
  <button class="ghost" data-act="close">Chiudi</button></div>`;
  document.getElementById('expBtn').onclick=exportBackup;
  document.getElementById('impFile').onchange=importBackup;
+ document.getElementById('csvBtn').onclick=()=>exportCsv(document.getElementById('csvType').value);
+ if(document.getElementById('safeBtn'))document.getElementById('safeBtn').onclick=restoreSafety;
  modal.classList.add('open');
 }
 async function exportBackup(){
@@ -377,12 +383,51 @@ function importBackup(ev){
    const d=normalize(JSON.parse(r.result));
    if(!d.clients.length&&!d.plants.length&&!d.jobs.length&&!confirm('Il file sembra vuoto. Sostituire comunque i dati attuali?'))return;
    if(!confirm(`Il ripristino sostituisce tutti i dati attuali con: ${d.clients.length} clienti, ${d.plants.length} impianti, ${d.jobs.length} interventi, ${d.quotes.length} preventivi, ${d.prices.length} articoli del listino. Continuare?`))return;
+   if(!makeSafety('prima del ripristino da file')&&!confirm('Non c’è spazio per salvare una copia di sicurezza dei dati attuali. Continuare comunque?'))return;
    const old=data;data=d;
    if(!save()){data=old;return}
    closeModal();setTab('home');
   }catch(e){alert('File non valido.')}
  };
  r.readAsText(f);
+}
+
+/* ---------- v2.10: copia di sicurezza automatica ed esportazione CSV ---------- */
+const SAFE_KEY='elettromanager_safety';
+function makeSafety(reason){
+ if(typeof localCount==='function'&&localCount()===0)return true;
+ try{localStorage.removeItem(SAFE_KEY);localStorage.setItem(SAFE_KEY,JSON.stringify({ts:Date.now(),reason,data}));return true}
+ catch(e){return false}
+}
+function restoreSafety(){
+ let sv=null;try{sv=JSON.parse(localStorage.getItem(SAFE_KEY))}catch(e){}
+ if(!sv||!sv.data){alert('Nessuna copia di sicurezza disponibile.');return}
+ const d=normalize(sv.data);
+ if(!confirm(`Tornare ai dati del ${new Date(sv.ts).toLocaleString('it-IT')} (${d.clients.length} clienti, ${d.plants.length} impianti, ${d.jobs.length} interventi, ${d.quotes.length} preventivi)? I dati attuali verranno sostituiti.`))return;
+ const old=data;data=d;
+ if(!save()){data=old;return}
+ closeModal();setTab('home');
+}
+const csvCell=v=>{let t=String(v==null?'':v);if(/^[=+@]/.test(t))t="'"+t;return /[;"\n\r]/.test(t)?'"'+t.replace(/"/g,'""')+'"':t};
+const csvNum=n=>(+n||0).toFixed(2).replace('.',',');
+const CSV_DEF={
+ clients:{file:'clienti',cols:[['Nome',x=>x.name],['Telefono',x=>x.phone],['Email',x=>x.email],['Indirizzo',x=>x.address],['Note',x=>x.detail]]},
+ plants:{file:'impianti',cols:[['Impianto',x=>x.name],['Cliente',x=>clientName(x)],['Tipo',x=>x.kind],['Marca',x=>x.brand],['Modello',x=>x.model],['Matricola',x=>x.serial],['Indirizzo',x=>x.address],['Ultima verifica',x=>fmtDate(x.lastCheck)],['Ogni (mesi)',x=>x.checkEvery],['Prossima verifica',x=>fmtDate(nextCheck(x))],['Note',x=>x.detail]]},
+ jobs:{file:'interventi',cols:[['Data',x=>fmtDate(x.date)],['Ora',x=>x.time],['Intervento',x=>x.name],['Stato',x=>STATUS[x.status]||x.status],['Cliente',x=>clientName(x)],['Impianto',x=>plantName(x)],['Descrizione',x=>x.detail],['Materiali',x=>(x.materials||[]).map(m=>(m.desc||'')+(m.qty?' x'+m.qty:'')).join(' | ')]]},
+ quotes:{file:'preventivi',cols:[['Numero',x=>x.number],['Data',x=>fmtDate(x.date)],['Titolo',x=>x.name],['Cliente',x=>clientName(x)],['Stato',x=>QSTATUS[x.status]||x.status],['Imponibile',x=>csvNum(totals(x.items,x.vat).sub)],['IVA',x=>csvNum(totals(x.items,x.vat).iva)],['Totale',x=>csvNum(totals(x.items,x.vat).tot)]]},
+ prices:{file:'listino',cols:[['Codice',x=>x.code],['Articolo',x=>x.name],['Unità',x=>x.unit],['Costo',x=>csvNum(x.cost)],['Ricarico %',x=>x.markup===''?'':x.markup],['Prezzo',x=>csvNum(x.price)]]}
+};
+async function exportCsv(type){
+ const def=CSV_DEF[type];if(!def)return;
+ if(!data[type].length){alert('Non ci sono elementi da esportare.');return}
+ const rows=[def.cols.map(c=>csvCell(c[0])).join(';')];
+ data[type].forEach(x=>rows.push(def.cols.map(c=>{try{return csvCell(c[1](x))}catch(e){return''}}).join(';')));
+ const name=`elettromanager-${def.file}-${new Date().toISOString().slice(0,10)}.csv`;
+ const file=new File(['﻿'+rows.join('\r\n')],name,{type:'text/csv'});
+ try{
+  if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'ElettroManager: '+def.file})}
+  else{const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+ }catch(e){if(e&&e.name!=='AbortError')alert('Esportazione non riuscita.')}
 }
 
 /* ---------- import listino (CSV / Excel / incolla) ---------- */
@@ -1337,6 +1382,7 @@ async function cloudAuth(mode,email,pw){
  setSession(j);
  const m=metaLoad(),uid=cloudLoad().session.user_id;
  if(m.uid!==uid)metaSave({uid});
+ const m2=metaLoad();delete m2.authLost;m2.lastError=null;metaSave(m2);
  return'ok';
 }
 
@@ -1353,20 +1399,46 @@ function buildReminders(){
 /* sincronizzazione: l'ultima modifica vince; se due dispositivi hanno modificato, si sceglie */
 let syncing=false,cloudTimer=null;
 function cloudMarkDirty(){const m=metaLoad();m.dirty=true;metaSave(m);cloudSchedule()}
-function cloudSchedule(){
+let retryN=0;
+function refreshHome(){if(tab==='home'&&!modal.classList.contains('open'))render()}
+function cloudSchedule(delay){
  if(!cloudLoad().session)return;
  clearTimeout(cloudTimer);
- cloudTimer=setTimeout(()=>{cloudSync({auto:true}).catch(()=>{})},4000);
+ cloudTimer=setTimeout(()=>{
+  const had=!!metaLoad().lastError;
+  cloudSync({auto:true}).then(r=>{
+   if(r&&(r.status==='pushed'||r.status==='ok'||r.status==='pulled'))retryN=0;
+   if(had&&!metaLoad().lastError)refreshHome();
+  }).catch(()=>{
+   if(!had)refreshHome();
+   if(cloudLoad().session&&retryN<6){retryN++;cloudSchedule(Math.min(15000*Math.pow(2,retryN-1),600000))}
+  });
+ },delay||4000);
+}
+function friendlySyncError(e){
+ const msg=String((e&&e.message)||e||''),st=e&&e.status;
+ if(!navigator.onLine||/failed to fetch|load failed|networkerror|network request/i.test(msg))return{msg:'Nessuna connessione a internet: le modifiche restano sul dispositivo e verranno inviate appena possibile.'};
+ if(st===401||/refresh token|jwt|accesso richiesto/i.test(msg))return{msg:'Accesso al cloud scaduto: accedi di nuovo.',authLost:true};
+ if(st===403)return{msg:'Il cloud ha rifiutato l’operazione (permessi): controlla la configurazione di Supabase.'};
+ if(st===413)return{msg:'I dati sono troppo grandi per il cloud (foto o logo molto pesanti?).'};
+ if(st===429)return{msg:'Troppi tentativi ravvicinati: riprova tra qualche minuto.'};
+ if(st>=500)return{msg:'Il servizio cloud non risponde: riprova più tardi.'};
+ return{msg:'Sincronizzazione non riuscita: '+msg};
+}
+async function syncNow(){
+ try{await cloudSync({force:true})}catch(e){alert(e.message)}
+ render();
 }
 async function cloudPush(){
  const c=cloudLoad();
  const r=await sb('/rest/v1/backups?on_conflict=user_id',{method:'POST',body:{user_id:c.session.user_id,data:data,reminders:buildReminders(),device:String(navigator.userAgent).slice(0,80)},headers:{Prefer:'resolution=merge-duplicates,return=representation'}});
- const m=metaLoad();m.dirty=false;m.conflict=false;m.remoteStamp=r&&r[0]&&r[0].updated_at;m.lastSync=Date.now();m.uid=c.session.user_id;metaSave(m);
+ const m=metaLoad();m.dirty=false;m.conflict=false;m.remoteStamp=r&&r[0]&&r[0].updated_at;m.lastSync=Date.now();m.lastError=null;m.uid=c.session.user_id;metaSave(m);
 }
 function applyRemote(remote){
+ makeSafety('prima dell’aggiornamento dal cloud');
  const old=data;data=normalize(remote.data);
  if(!save(true)){data=old;return false}
- const m=metaLoad();m.dirty=false;m.conflict=false;m.remoteStamp=remote.updated_at;m.lastSync=Date.now();metaSave(m);
+ const m=metaLoad();m.dirty=false;m.conflict=false;m.remoteStamp=remote.updated_at;m.lastSync=Date.now();m.lastError=null;metaSave(m);
  render();return true;
 }
 async function cloudSync(opts={}){
@@ -1379,7 +1451,7 @@ async function cloudSync(opts={}){
   const dirty=m.dirty||(!m.remoteStamp&&localCount()>0);
   if(remote.updated_at===m.remoteStamp){
    if(dirty||opts.force){await cloudPush();return{status:'pushed'}}
-   m.lastSync=Date.now();metaSave(m);return{status:'ok'};
+   m.lastSync=Date.now();m.lastError=null;metaSave(m);return{status:'ok'};
   }
   // il cloud è stato modificato da un altro dispositivo
   if(!dirty){
@@ -1390,11 +1462,21 @@ async function cloudSync(opts={}){
   const useCloud=confirm(`Le modifiche sono diverse sul cloud e su questo dispositivo.\n\nOK = usa i dati del cloud (le modifiche fatte qui dopo l’ultima sincronizzazione andranno perse)\nAnnulla = tieni i dati di questo dispositivo e sovrascrivi il cloud`);
   if(useCloud)return{status:applyRemote(remote)?'pulled':'error'};
   await cloudPush();return{status:'pushed'};
+ }catch(e){
+  const fe=friendlySyncError(e);
+  const mm=metaLoad();mm.lastError={msg:fe.msg,ts:Date.now()};
+  if(fe.authLost){mm.authLost=true;const x=cloudLoad();delete x.session;cloudSaveCfg(x)}
+  metaSave(mm);
+  const ne=new Error(fe.msg);ne.status=e&&e.status;throw ne;
  }finally{syncing=false}
 }
 function cloudWarning(){
- if(!cloudLoad().session||!metaLoad().conflict)return'';
- return `<div class="warn"><span>Sincronizzazione ferma: i dati sono cambiati sia qui sia sul cloud. Scegli quali tenere.</span><button class="primary" data-act="cloud">Risolvi</button></div>`;
+ const c=cloudLoad(),m=metaLoad();
+ if(c.url&&c.key&&!c.session&&m.authLost)return `<div class="warn"><span>☁ Accesso al cloud scaduto: accedi di nuovo per sincronizzare.</span><button class="primary" data-act="cloud">Accedi</button></div>`;
+ if(!c.session)return'';
+ if(m.conflict)return `<div class="warn"><span>Sincronizzazione ferma: i dati sono cambiati sia qui sia sul cloud. Scegli quali tenere.</span><button class="primary" data-act="cloud">Risolvi</button></div>`;
+ if(m.lastError)return `<div class="warn"><span>☁ ${esc(m.lastError.msg)}</span><button class="primary" data-act="syncnow">Riprova</button></div>`;
+ return'';
 }
 const SYNC_MSG={pushed:'Dati caricati sul cloud.',pulled:'Dati aggiornati dal cloud.',ok:'Già sincronizzato.',error:'Aggiornamento non riuscito.',off:'Accedi prima al tuo account.',deferred:'Riprova tra poco.'};
 
@@ -1442,7 +1524,7 @@ function openCloud(){
  const withEmail=buildReminders().items.length;
  const days=(rs.days||[30,7]).join(',');
  area.innerHTML=`<div style="display:grid;gap:12px">
- <p class="note" style="margin:0">Account: <b>${esc(c.session.email||'')}</b><br>Ultima sincronizzazione: <b>${m.lastSync?new Date(m.lastSync).toLocaleString('it-IT'):'mai'}</b> · ${m.conflict?'<b style="color:var(--red)">da risolvere</b>':m.dirty?'modifiche in attesa di invio':'tutto sincronizzato'}</p>
+ <p class="note" style="margin:0">Account: <b>${esc(c.session.email||'')}</b><br>Ultima sincronizzazione: <b>${m.lastSync?new Date(m.lastSync).toLocaleString('it-IT'):'mai'}</b> · ${m.conflict?'<b style="color:var(--red)">da risolvere</b>':m.dirty?'modifiche in attesa di invio':'tutto sincronizzato'}${m.lastError?`<br><b style="color:var(--red)">Ultimo errore:</b> ${esc(m.lastError.msg)} <small>(${new Date(m.lastError.ts).toLocaleString('it-IT')})</small>`:''}</p>
  <button class="primary" id="csync">🔄 Sincronizza ora</button>
  <form id="rmForm" style="border-top:1px solid var(--line);padding-top:14px">
   <h3 style="margin:0">Promemoria automatici ai clienti</h3>
@@ -1472,7 +1554,7 @@ function openCloud(){
  };
  modal.classList.add('open');
 }
-window.addEventListener('online',()=>{if(metaLoad().dirty)cloudSchedule()});
+window.addEventListener('online',()=>{if(metaLoad().dirty||metaLoad().lastError){retryN=0;cloudSchedule()}});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&cloudLoad().session)cloudSync({auto:true}).then(r=>{if(r&&(r.status==='pulled'||r.status==='conflict'))render()}).catch(()=>{})});
 
 /* ---------- eventi ---------- */
@@ -1500,6 +1582,7 @@ document.addEventListener('click',e=>{
  else if(act==='ptools')openPriceTools();
  else if(act==='company')openCompany();
  else if(act==='cloud')openCloud();
+ else if(act==='syncnow')syncNow();
  else if(act.startsWith('sig:')){const [,ty,id]=act.split(':');openSign(ty,id)}
  else if(act.startsWith('wa:')||act.startsWith('mail:')){const [k,ty,id]=act.split(':');sendMsg(k,ty,id)}
  else if(act.startsWith('dm:'))openDm(act.slice(3));
